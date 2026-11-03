@@ -1,0 +1,107 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-display: "Anton", sans-serif;
+  --font-body: "Space Grotesk", sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --color-cool: var(--cool);
+  --color-ice: var(--ice);
+  --color-electric: var(--electric);
+}
+
+:root {
+  --radius: 1rem;
+  --ink: oklch(0.16 0.04 270);
+  --cool: oklch(0.45 0.13 264);
+  --ice: oklch(0.96 0.015 265);
+  --electric: oklch(0.82 0.13 177);
+  --background: var(--ink);
+  --foreground: var(--ice);
+  --card: oklch(0.22 0.05 268);
+  --card-foreground: var(--ice);
+  --popover: var(--card);
+  --popover-foreground: var(--ice);
+  --primary: var(--electric);
+  --primary-foreground: var(--ink);
+  --secondary: oklch(0.26 0.05 266);
+  --secondary-foreground: var(--ice);
+  --muted: oklch(0.26 0.05 266);
+  --muted-foreground: oklch(0.75 0.03 265);
+  --accent: var(--electric);
+  --accent-foreground: var(--ink);
+  --destructive: oklch(0.65 0.2 25);
+  --destructive-foreground: var(--ice);
+  --border: oklch(0.96 0.015 265 / 12%);
+  --input: oklch(0.96 0.015 265 / 15%);
+  --ring: var(--electric);
+}
+
+@layer base {
+  * { border-color: var(--color-border); }
+  html { scroll-behavior: smooth; }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@utility bg-kinetic {
+  background: linear-gradient(135deg, var(--ink) 0%, oklch(0.25 0.08 266) 50%, var(--ink) 100%);
+  background-size: 200% 200%;
+  animation: kinetic-drift 16s ease infinite;
+}
+@utility bg-kinetic-glow {
+  background:
+    radial-gradient(circle at 70% 30%, color-mix(in oklab, var(--electric) 16%, transparent), transparent 55%),
+    radial-gradient(circle at 20% 80%, color-mix(in oklab, var(--cool) 40%, transparent), transparent 60%);
+}
+@utility animate-float {
+  animation: float-y 7s ease-in-out infinite;
+}
+@utility animate-page-turn {
+  transform-origin: left center;
+  animation: page-turn 6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes kinetic-drift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes float-y {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -12px; }
+}
+@keyframes page-turn {
+  0%, 20% { transform: perspective(900px) rotateY(0deg); }
+  55%, 75% { transform: perspective(900px) rotateY(-175deg); }
+  100% { transform: perspective(900px) rotateY(0deg); }
+}
