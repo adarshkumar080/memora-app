@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { composeAlbumThemeServer, composeSinglePageServer } from "./lib/studio-brain.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -16,6 +17,31 @@ async function getServerEntry(): Promise<ServerEntry> {
     );
   }
   return serverEntryPromise;
+}
+
+async function handleStudioCompose(request: Request): Promise<Response> {
+  try {
+    const body = (await request.json()) as {
+      kind?: "theme" | "page";
+      prompt?: string;
+      preferences?: { scenery?: string; lighting?: string; mood?: string };
+    };
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+    if (!prompt) {
+      return Response.json({ error: "Please enter a theme or memory description." }, { status: 400 });
+    }
+
+    if (body.kind === "page") {
+      const result = await composeSinglePageServer(prompt);
+      return Response.json({ ok: true, data: result });
+    }
+
+    const result = await composeAlbumThemeServer(prompt, body.preferences);
+    return Response.json({ ok: true, data: result });
+  } catch (err) {
+    console.error("Studio compose error:", err);
+    return Response.json({ error: "Unable to compose design right now." }, { status: 500 });
+  }
 }
 
 // h3 swallows in-handler throws into a normal 500 Response with body
@@ -47,6 +73,11 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/studio/compose" && request.method === "POST") {
+        return await handleStudioCompose(request);
+      }
+
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

@@ -1,5 +1,7 @@
 // MEMORA Core State & Persistence Engine
 // Supports cloud database integration with fallback to reactive localStorage sync
+import type { CustomThemeStyle } from './theme-types';
+export type { CustomThemeStyle } from './theme-types';
 
 export interface UserProfile {
   id: string;
@@ -53,7 +55,7 @@ export const PLAN_CONFIG: Record<'free' | 'plus' | 'premium', SubscriptionPlanIn
       'Up to 10 Pages per album',
       'Expanded Sticker Pack (14 stickers)',
       'Realistic 3D Page Turn with Paper Physics',
-      'AI Page Generator with Gemini',
+      'Smart Page Composer',
       'Real-time Album Chat & Cursors',
       '30 Days Active Access',
     ],
@@ -70,7 +72,7 @@ export const PLAN_CONFIG: Record<'free' | 'plus' | 'premium', SubscriptionPlanIn
       'Unlimited Private Albums',
       'Up to 20 Pages per album',
       'All Sticker Packs Unlocked (22+ stickers)',
-      'Full Gemini AI Magic (Whole Album Themes & Prompts)',
+      'Full Studio AI Magic (Custom Scenery Themes & Prompts)',
       'High-Resolution PDF & Scrapbook Export',
       'Dedicated Cloud Vault & Priority Sync',
       '30 Days Active Access',
@@ -209,6 +211,7 @@ export interface Page {
   position: number;
   title?: string;
   background: 'paper-cream' | 'paper-grid' | 'paper-kraft' | 'paper-lines' | 'paper-dots' | 'paper-dark' | 'clean-white';
+  customTheme?: CustomThemeStyle;
   elements: PageElement[];
   createdAt: string;
 }
@@ -222,6 +225,7 @@ export interface Album {
   theme: AlbumTheme;
   coverColor: string;
   coverImage?: string;
+  customTheme?: CustomThemeStyle;
   inviteCode: string; // e.g. MEM-7X29K
   createdAt: string;
   updatedAt: string;
@@ -971,6 +975,7 @@ export class MemoraStore {
     invitedEmails?: string[];
     initialPages?: Page[];
     defaultPaper?: Page['background'];
+    customTheme?: CustomThemeStyle;
   }): Album {
     const inviteCode = 'MEM-' + Math.random().toString(36).substring(2, 7).toUpperCase();
     const user = this.getUser();
@@ -1068,8 +1073,9 @@ export class MemoraStore {
       ownerId: user.id,
       type: params.type,
       theme: params.theme,
-      coverColor: params.coverColor || '#e07a5f',
+      coverColor: params.coverColor || params.customTheme?.palette.coverColor || '#e07a5f',
       coverImage: params.coverImage,
+      customTheme: params.customTheme,
       inviteCode,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -1079,6 +1085,9 @@ export class MemoraStore {
 
     finalPages.forEach((p) => {
       p.albumId = newAlbum.id;
+      if (params.customTheme && !p.customTheme) {
+        p.customTheme = params.customTheme;
+      }
       p.elements.forEach((el) => (el.albumId = newAlbum.id));
     });
 
@@ -1087,13 +1096,33 @@ export class MemoraStore {
     return newAlbum;
   }
 
-  static applyThemeToAlbum(albumId: string, params: { coverColor?: string; background: Page['background']; applyToAllPages: boolean }) {
+  static applyThemeToAlbum(
+    albumId: string,
+    params: {
+      coverColor?: string;
+      background: Page['background'];
+      applyToAllPages: boolean;
+      customTheme?: CustomThemeStyle;
+      clearCustomTheme?: boolean;
+    }
+  ) {
     const album = this.getAlbumById(albumId);
     if (!album) return;
     if (params.coverColor) album.coverColor = params.coverColor;
+    if (params.customTheme) {
+      album.customTheme = params.customTheme;
+      album.coverColor = params.customTheme.palette.coverColor;
+    } else if (params.clearCustomTheme) {
+      album.customTheme = undefined;
+    }
     if (params.applyToAllPages) {
       album.pages.forEach((p) => {
         p.background = params.background;
+        if (params.customTheme) {
+          p.customTheme = params.customTheme;
+        } else if (params.clearCustomTheme) {
+          p.customTheme = undefined;
+        }
       });
     }
     album.updatedAt = new Date().toISOString();
@@ -1144,7 +1173,7 @@ export class MemoraStore {
   }
 
   // Pages
-  static addPage(albumId: string, background?: Page['background']): Page | undefined {
+  static addPage(albumId: string, background?: Page['background'], customTheme?: CustomThemeStyle): Page | undefined {
     const album = this.getAlbumById(albumId);
     if (!album) return undefined;
 
@@ -1153,7 +1182,8 @@ export class MemoraStore {
       albumId,
       position: album.pages.length,
       title: `Page ${album.pages.length + 1}`,
-      background: background || 'paper-cream',
+      background: background || album.customTheme?.defaultPaper || 'paper-cream',
+      customTheme: customTheme || album.customTheme,
       elements: [],
       createdAt: new Date().toISOString(),
     };
@@ -1198,6 +1228,7 @@ export class MemoraStore {
       position: sourcePage.position + 1,
       title: `${sourcePage.title || 'Page'} (Copy)`,
       background: sourcePage.background,
+      customTheme: sourcePage.customTheme,
       elements: duplicatedElements,
       createdAt: new Date().toISOString(),
     };
@@ -1209,12 +1240,41 @@ export class MemoraStore {
     return newPage;
   }
 
-  static updatePageBackground(albumId: string, pageId: string, background: Page['background']) {
+  static updatePageBackground(albumId: string, pageId: string, background: Page['background'], clearCustomTheme = false) {
     const album = this.getAlbumById(albumId);
     if (!album) return;
     const page = album.pages.find((p) => p.id === pageId);
     if (!page) return;
     page.background = background;
+    if (clearCustomTheme) {
+      page.customTheme = undefined;
+    }
+    album.updatedAt = new Date().toISOString();
+    this.save();
+  }
+
+  static updatePageCustomTheme(albumId: string, pageId: string, customTheme?: CustomThemeStyle) {
+    const album = this.getAlbumById(albumId);
+    if (!album) return;
+    const page = album.pages.find((p) => p.id === pageId);
+    if (!page) return;
+    page.customTheme = customTheme;
+    if (customTheme) {
+      page.background = customTheme.defaultPaper;
+    }
+    album.updatedAt = new Date().toISOString();
+    this.save();
+  }
+
+  static replacePageSnapshot(albumId: string, pageId: string, snapshot: Pick<Page, 'title' | 'background' | 'customTheme' | 'elements'>) {
+    const album = this.getAlbumById(albumId);
+    if (!album) return;
+    const page = album.pages.find((p) => p.id === pageId);
+    if (!page) return;
+    page.title = snapshot.title;
+    page.background = snapshot.background;
+    page.customTheme = snapshot.customTheme;
+    page.elements = snapshot.elements;
     album.updatedAt = new Date().toISOString();
     this.save();
   }

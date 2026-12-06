@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MemoraStore } from '@/lib/memora-store';
 import { X, GraduationCap, Upload, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface StudentVerifyModalProps {
   isOpen: boolean;
@@ -31,7 +32,7 @@ export function StudentVerifyModal({ isOpen, onClose, onVerified }: StudentVerif
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!collegeName.trim() || !studentIdImage) {
-      alert('Please provide your university name and student ID card photo.');
+      toast.error('Please provide your university name and student ID card photo.');
       return;
     }
 

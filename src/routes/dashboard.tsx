@@ -26,7 +26,9 @@ import { PricingModal } from '@/components/pricing/PricingModal';
 import { StudentVerifyModal } from '@/components/pricing/StudentVerifyModal';
 import { BillingModal } from '@/components/dashboard/BillingModal';
 import { AdminModal } from '@/components/dashboard/AdminModal';
+import { SceneryBackdrop } from '@/components/album/SceneryBackdrop';
 import { CreditCard, GraduationCap, ShieldCheck, Zap } from 'lucide-react';
+import { toast } from 'sonner';
 
 export const Route = createFileRoute('/dashboard')({
   head: () => ({
@@ -62,7 +64,7 @@ function DashboardPage() {
   const handleAttemptCreate = () => {
     const check = MemoraStore.checkCanCreateAlbum();
     if (!check.allowed) {
-      alert(check.reason);
+      toast.info(check.reason || 'Upgrade to create unlimited scrapbooks.');
       setIsPricingOpen(true);
       return;
     }
@@ -263,8 +265,8 @@ function DashboardPage() {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setIsCreateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#2b2118] hover:bg-black text-white px-5 py-2.5 text-xs font-bold transition-all shadow"
+              onClick={handleAttemptCreate}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#2b2118] hover:bg-black text-white px-5 py-2.5 text-xs font-bold transition-all shadow cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#e07a5f]" />
               <span>Create Scrapbook</span>
@@ -321,6 +323,28 @@ function DashboardPage() {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         loading="lazy"
                       />
+                    ) : album.customTheme ? (
+                      <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center">
+                        <SceneryBackdrop theme={album.customTheme} compact />
+                        <span
+                          className="relative z-10 text-2xl font-bold tracking-tight drop-shadow-sm"
+                          style={{
+                            fontFamily: album.customTheme.headingFont,
+                            color: album.customTheme.palette.textColor,
+                          }}
+                        >
+                          {album.title}
+                        </span>
+                        <span
+                          className="relative z-10 text-[10px] mt-1.5 px-2.5 py-0.5 rounded-full uppercase tracking-widest font-semibold shadow-xs"
+                          style={{
+                            backgroundColor: `${album.customTheme.palette.noteBgColor}cc`,
+                            color: album.customTheme.palette.textColor,
+                          }}
+                        >
+                          {album.customTheme.themeName}
+                        </span>
+                      </div>
                     ) : (
                       <div
                         className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-white"
