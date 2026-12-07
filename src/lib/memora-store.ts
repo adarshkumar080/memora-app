@@ -86,6 +86,17 @@ export interface StickerItem {
   minPlan: 'free' | 'plus' | 'premium';
 }
 
+export interface CustomSticker {
+  id: string;
+  label: string;
+  kind: 'image' | 'badge';
+  content: string; // image URL/dataUrl or badge text
+  bgColor?: string;
+  textColor?: string;
+  shape?: 'pill' | 'circle' | 'tag';
+  createdAt: string;
+}
+
 export const ALL_STICKERS: StickerItem[] = [
   // Free pack (6 stickers)
   { emoji: '❤️', label: 'Heart', minPlan: 'free' },
@@ -838,6 +849,7 @@ const STORAGE_KEY = 'memora_albums_data_v2';
 const USER_STORAGE_KEY = 'memora_current_user_v2';
 const PAYMENTS_STORAGE_KEY = 'memora_payments_v2';
 const STUDENTS_STORAGE_KEY = 'memora_students_v2';
+const CUSTOM_STICKERS_KEY = 'memora_custom_stickers_v2';
 
 const INITIAL_STUDENT_REQUESTS: StudentVerification[] = [
   {
@@ -875,6 +887,7 @@ export class MemoraStore {
   private static messages: Record<string, ChatMessage[]> = INITIAL_MESSAGES;
   private static payments: PaymentRecord[] = INITIAL_PAYMENTS;
   private static studentRequests: StudentVerification[] = INITIAL_STUDENT_REQUESTS;
+  private static customStickers: CustomSticker[] = [];
   private static processedPaymentIds: Set<string> = new Set(['pay_live_987654321']);
   private static listeners: Set<() => void> = new Set();
 
@@ -904,6 +917,11 @@ export class MemoraStore {
       const storedStudents = localStorage.getItem(STUDENTS_STORAGE_KEY);
       if (storedStudents) {
         this.studentRequests = JSON.parse(storedStudents);
+      }
+
+      const storedStickers = localStorage.getItem(CUSTOM_STICKERS_KEY);
+      if (storedStickers) {
+        this.customStickers = JSON.parse(storedStickers);
       }
 
       // Check if plan has expired (30-day limit)
@@ -937,6 +955,7 @@ export class MemoraStore {
       localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.user));
       localStorage.setItem(PAYMENTS_STORAGE_KEY, JSON.stringify(this.payments));
       localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(this.studentRequests));
+      localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(this.customStickers));
     } catch (e) {
       console.warn('Storage limit reached, caching in memory', e);
     }
@@ -1432,6 +1451,26 @@ export class MemoraStore {
     if (sticker.minPlan === 'plus') return plan === 'plus' || plan === 'premium';
     if (sticker.minPlan === 'premium') return plan === 'premium';
     return false;
+  }
+
+  static getCustomStickers(): CustomSticker[] {
+    return this.customStickers;
+  }
+
+  static addCustomSticker(params: Omit<CustomSticker, 'id' | 'createdAt'>): CustomSticker {
+    const item: CustomSticker = {
+      ...params,
+      id: `cstk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    };
+    this.customStickers.unshift(item);
+    this.save();
+    return item;
+  }
+
+  static removeCustomSticker(id: string) {
+    this.customStickers = this.customStickers.filter((s) => s.id !== id);
+    this.save();
   }
 
   // -------------------------------------------------------------

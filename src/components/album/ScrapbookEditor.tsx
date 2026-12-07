@@ -5,6 +5,7 @@ import {
   PageElement,
   MemoraStore,
   ALL_STICKERS,
+  CustomSticker,
   CustomThemeStyle,
 } from '@/lib/memora-store';
 import {
@@ -105,7 +106,18 @@ export function ScrapbookEditor({
   const [redoStack, setRedoStack] = useState<PageSnapshot[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const stickerFileInputRef = useRef<HTMLInputElement>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+  // Custom Sticker Studio State
+  const [customStickers, setCustomStickers] = useState<CustomSticker[]>(() =>
+    MemoraStore.getCustomStickers()
+  );
+  const [stickerCreatorOpen, setStickerCreatorOpen] = useState(false);
+  const [stickerTab, setStickerTab] = useState<'url' | 'upload' | 'badge'>('upload');
+  const [stickerUrlInput, setStickerUrlInput] = useState('');
+  const [badgeTextInput, setBadgeTextInput] = useState('');
+  const [badgeColor, setBadgeColor] = useState('#e07a5f');
 
   // Synchronize store updates
   useEffect(() => {
@@ -114,6 +126,7 @@ export function ScrapbookEditor({
       if (refreshed) {
         setAlbum({ ...refreshed });
       }
+      setCustomStickers([...MemoraStore.getCustomStickers()]);
     });
     return unsubscribe;
   }, [album.id]);
@@ -369,19 +382,136 @@ export function ScrapbookEditor({
     notifySave();
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0 || !currentPage) return;
 
+    const readAsDataUrl = (file: File) =>
+      new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (event) => resolve((event.target?.result as string) || '');
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+
+    try {
+      const dataUrls = (await Promise.all(files.map(readAsDataUrl))).filter(Boolean);
+      if (dataUrls.length === 0) return;
+
+      pushUndoSnapshot();
+      const frame = currentPage.customTheme?.frameStyle || 'polaroid';
+      const baseZ = (currentPage.elements.length || 0) + 1;
+      const photoSize = dataUrls.length > 1 ? 38 : 50;
+      let lastCreatedId: string | null = null;
+
+      dataUrls.forEach((url, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const x = dataUrls.length === 1 ? 18 : Math.min(54, 8 + col * 42 + (idx % 3) * 2);
+        const y = dataUrls.length === 1 ? 22 : Math.min(62, 12 + row * 28 + (col * 4));
+        const created = MemoraStore.addElement(album.id, currentPage.id, {
+          kind: 'photo',
+          content: url,
+          x,
+          y,
+          w: photoSize,
+          h: Math.round(photoSize * 0.84),
+          rotation: dataUrls.length === 1 ? Math.floor(Math.random() * 8) - 4 : (idx % 2 === 0 ? -4 : 4),
+          z: baseZ + idx,
+          style: { frame, shadow: true },
+        });
+        if (created) lastCreatedId = created.id;
+      });
+
+      if (lastCreatedId) setSelectedElementId(lastCreatedId);
+      notifySave();
+      toast.success(
+        dataUrls.length === 1
+          ? 'Photo added to page!'
+          : `Added ${dataUrls.length} photos to page!`
+      );
+    } catch {
+      toast.error('Could not read one or more selected photos.');
+    }
+  };
+
+  const handleAddCustomStickerToPage = (content: string, widthPct = 18) => {
+    if (!currentPage) return;
+    pushUndoSnapshot();
+    const created = MemoraStore.addElement(album.id, currentPage.id, {
+      kind: 'sticker',
+      content,
+      x: 38,
+      y: 38,
+      w: widthPct,
+      h: widthPct,
+      rotation: Math.floor(Math.random() * 14) - 7,
+      z: (currentPage.elements.length || 0) + 1,
+    });
+    if (created) setSelectedElementId(created.id);
+    notifySave();
+  };
+
+  const handleCustomStickerFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        handleAddPhoto(dataUrl);
-      }
+      if (!dataUrl) return;
+      const saved = MemoraStore.addCustomSticker({
+        label: file.name.replace(/\.[^/.]+$/, '').slice(0, 20) || 'My Sticker',
+        kind: 'image',
+        content: dataUrl,
+      });
+      handleAddCustomStickerToPage(saved.content, 20);
+      setStickerCreatorOpen(false);
+      toast.success('Personal sticker saved & added!');
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
+  };
+
+  const handleSaveUrlSticker = () => {
+    const url = stickerUrlInput.trim();
+    if (!/^https?:\/\/.+/i.test(url)) {
+      toast.error('Please enter a valid http:// or https:// image URL.');
+      return;
+    }
+    const saved = MemoraStore.addCustomSticker({
+      label: 'Web Sticker',
+      kind: 'image',
+      content: url,
+    });
+    handleAddCustomStickerToPage(saved.content, 20);
+    setStickerUrlInput('');
+    setStickerCreatorOpen(false);
+    toast.success('Website sticker added to your pack!');
+  };
+
+  const handleSaveBadgeSticker = () => {
+    const text = badgeTextInput.trim();
+    if (!text) {
+      toast.error('Enter text or emoji for your custom sticker.');
+      return;
+    }
+    const payload = `badge:${JSON.stringify({
+      text,
+      bgColor: badgeColor,
+      textColor: '#ffffff',
+    })}`;
+    const saved = MemoraStore.addCustomSticker({
+      label: text.slice(0, 18),
+      kind: 'badge',
+      content: payload,
+      bgColor: badgeColor,
+      textColor: '#ffffff',
+    });
+    handleAddCustomStickerToPage(saved.content, 26);
+    setBadgeTextInput('');
+    setStickerCreatorOpen(false);
+    toast.success('Custom badge sticker created!');
   };
 
   const handleAddDrawing = (dataUrl: string) => {
@@ -827,6 +957,14 @@ export function ScrapbookEditor({
             ref={fileInputRef}
             onChange={handleFileUpload}
             accept="image/*"
+            multiple
+            className="hidden"
+          />
+          <input
+            type="file"
+            ref={stickerFileInputRef}
+            onChange={handleCustomStickerFileUpload}
+            accept="image/*"
             className="hidden"
           />
         </div>
@@ -881,8 +1019,8 @@ export function ScrapbookEditor({
                   className="w-full py-4 rounded-2xl border-2 border-dashed border-[#e07a5f]/40 bg-[#e07a5f]/5 hover:bg-[#e07a5f]/10 text-[#e07a5f] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <Upload className="w-5 h-5" />
-                  <span className="text-xs font-bold">Upload from Device</span>
-                  <span className="text-[10px] text-[#8c7b6f]">PNG, JPG, WebP</span>
+                  <span className="text-xs font-bold">Upload One or Multiple Photos</span>
+                  <span className="text-[10px] text-[#8c7b6f]">Select multiple PNG, JPG, WebP</span>
                 </button>
 
                 <div>
@@ -928,13 +1066,171 @@ export function ScrapbookEditor({
 
             {/* STICKERS DRAWER */}
             {activeTab === 'stickers' && (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-[#8c7b6f]">Sticker Pack</h3>
                   <span className="text-[10px] text-[#e07a5f] font-bold">
                     {MemoraStore.getUser().plan.toUpperCase()} Access
                   </span>
                 </div>
+
+                {/* Custom Sticker Studio Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setStickerCreatorOpen((prev) => !prev)}
+                  className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#e07a5f] to-[#f4a261] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 hover:brightness-105 transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{stickerCreatorOpen ? 'Close Sticker Creator' : 'Create / Add Custom Sticker'}</span>
+                </button>
+
+                {/* Custom Sticker Creator Panel */}
+                {stickerCreatorOpen && (
+                  <div className="p-3 rounded-2xl bg-white border border-[#e07a5f]/40 space-y-2.5 shadow-sm">
+                    <div className="flex rounded-xl bg-[#f5ede0] p-0.5 text-[10px] font-bold">
+                      {[
+                        { id: 'upload', label: 'Upload' },
+                        { id: 'url', label: 'Web URL' },
+                        { id: 'badge', label: 'Text Badge' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setStickerTab(tab.id as any)}
+                          className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
+                            stickerTab === tab.id ? 'bg-white text-[#2b2118] shadow-xs' : 'text-[#8c7b6f]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {stickerTab === 'upload' && (
+                      <button
+                        type="button"
+                        onClick={() => stickerFileInputRef.current?.click()}
+                        className="w-full py-3 rounded-xl border-2 border-dashed border-[#e07a5f]/40 bg-[#faf7f2] hover:bg-[#e07a5f]/10 text-[#e07a5f] flex flex-col items-center gap-1 text-[11px] font-bold cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>Upload PNG / Sticker Image</span>
+                      </button>
+                    )}
+
+                    {stickerTab === 'url' && (
+                      <div className="space-y-2">
+                        <input
+                          type="url"
+                          value={stickerUrlInput}
+                          onChange={(e) => setStickerUrlInput(e.target.value)}
+                          placeholder="https://example.com/sticker.png"
+                          className="w-full rounded-xl bg-[#faf7f2] border border-[#e8dfd1] px-2.5 py-1.5 text-[11px] text-[#2b2118] focus:outline-none focus:ring-2 focus:ring-[#e07a5f]"
+                        />
+                        {/^https?:\/\/.+/i.test(stickerUrlInput.trim()) && (
+                          <div className="p-2 rounded-xl bg-[#faf7f2] border border-[#e8dfd1] flex justify-center">
+                            <img
+                              src={stickerUrlInput.trim()}
+                              alt="Preview"
+                              className="h-14 w-auto object-contain drop-shadow"
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleSaveUrlSticker}
+                          className="w-full py-1.5 rounded-xl bg-[#2b2118] text-white text-[11px] font-bold hover:bg-black cursor-pointer"
+                        >
+                          Save &amp; Add to Page
+                        </button>
+                      </div>
+                    )}
+
+                    {stickerTab === 'badge' && (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={badgeTextInput}
+                          onChange={(e) => setBadgeTextInput(e.target.value)}
+                          placeholder="e.g. GOA '26 ✨ or Besties"
+                          className="w-full rounded-xl bg-[#faf7f2] border border-[#e8dfd1] px-2.5 py-1.5 text-[11px] text-[#2b2118] focus:outline-none focus:ring-2 focus:ring-[#e07a5f]"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          {['#e07a5f', '#2a9d8f', '#3d5a80', '#2b2118', '#d97706', '#9333ea'].map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => setBadgeColor(c)}
+                              className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                                badgeColor === c ? 'border-black scale-110' : 'border-white'
+                              }`}
+                              style={{ backgroundColor: c }}
+                            />
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleSaveBadgeSticker}
+                          className="w-full py-1.5 rounded-xl bg-[#2b2118] text-white text-[11px] font-bold hover:bg-black cursor-pointer"
+                        >
+                          Create &amp; Add Sticker
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Saved Custom Stickers */}
+                {customStickers.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8c7b6f]">
+                      Your Custom Stickers ({customStickers.length})
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {customStickers.map((cs) => (
+                        <div key={cs.id} className="relative group">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAddCustomStickerToPage(
+                                cs.content,
+                                cs.kind === 'badge' ? 26 : 20
+                              )
+                            }
+                            className="w-full h-12 rounded-xl bg-white border border-[#e8dfd1] hover:border-[#e07a5f] p-1 flex items-center justify-center overflow-hidden cursor-pointer"
+                            title={cs.label}
+                          >
+                            {cs.kind === 'image' ? (
+                              <img
+                                src={cs.content}
+                                alt={cs.label}
+                                className="max-h-full max-w-full object-contain drop-shadow-xs"
+                              />
+                            ) : (
+                              <span
+                                className="px-1.5 py-0.5 rounded-full text-[9px] font-bold truncate max-w-full"
+                                style={{ backgroundColor: cs.bgColor || '#e07a5f', color: '#fff' }}
+                              >
+                                {cs.label}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              MemoraStore.removeCustomSticker(cs.id);
+                            }}
+                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] hidden group-hover:flex items-center justify-center shadow cursor-pointer"
+                            title="Remove custom sticker"
+                          >
+                            &times;
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-4 gap-2">
                   {ALL_STICKERS.map((stk, idx) => {
                     const isAllowed = MemoraStore.canUseSticker(stk);
@@ -1130,11 +1426,44 @@ export function ScrapbookEditor({
                   {el.kind === 'shape' && renderShape(el)}
 
                   {/* STICKER ELEMENT */}
-                  {el.kind === 'sticker' && (
-                    <div className="text-3xl sm:text-5xl filter drop-shadow text-center">
-                      {el.content}
-                    </div>
-                  )}
+                  {el.kind === 'sticker' && (() => {
+                    if (el.content.startsWith('http') || el.content.startsWith('data:image')) {
+                      return (
+                        <img
+                          src={el.content}
+                          alt="Custom sticker"
+                          className="w-full h-auto object-contain pointer-events-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)]"
+                        />
+                      );
+                    }
+                    if (el.content.startsWith('badge:')) {
+                      try {
+                        const badge = JSON.parse(el.content.slice(6)) as {
+                          text: string;
+                          bgColor?: string;
+                          textColor?: string;
+                        };
+                        return (
+                          <div
+                            className="px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold text-center shadow-md border-2 border-white/90 whitespace-nowrap"
+                            style={{
+                              backgroundColor: badge.bgColor || '#e07a5f',
+                              color: badge.textColor || '#ffffff',
+                            }}
+                          >
+                            {badge.text}
+                          </div>
+                        );
+                      } catch {
+                        // fallback to text below
+                      }
+                    }
+                    return (
+                      <div className="text-3xl sm:text-5xl filter drop-shadow text-center">
+                        {el.content}
+                      </div>
+                    );
+                  })()}
 
                   {/* DRAWING ELEMENT */}
                   {el.kind === 'drawing' && (
