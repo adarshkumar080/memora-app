@@ -5,6 +5,9 @@ import { ScrapbookEditor } from '@/components/album/ScrapbookEditor';
 import { NotebookFlipbook } from '@/components/album/NotebookFlipbook';
 import { ShieldAlert, ArrowLeft, KeyRound, Sparkles } from 'lucide-react';
 import { JoinAlbumModal } from '@/components/dashboard/JoinAlbumModal';
+import { AuthModal } from '@/components/auth/AuthModal';
+import { supabase } from '@/integrations/supabase/client';
+import type { Session } from '@supabase/supabase-js';
 
 export const Route = createFileRoute('/album/$albumId')({
   component: AlbumViewRoute,
@@ -20,14 +23,130 @@ function AlbumViewRoute() {
   const [viewMode, setViewMode] = useState<'editor' | 'flipbook'>('editor');
   const [initialEditPage, setInitialEditPage] = useState<number>(0);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+  const [authState, setAuthState] = useState<'checking' | 'signed-in' | 'signed-out' | 'unavailable'>('checking');
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   useEffect(() => {
+    MemoraStore.initialize();
     setAlbum(MemoraStore.getAlbumById(albumId));
     const unsubscribe = MemoraStore.subscribe(() => {
       setAlbum(MemoraStore.getAlbumById(albumId));
     });
-    return unsubscribe;
+    let active = true;
+    let unsubscribeAuth = () => {};
+
+    const applySession = (session: Session | null) => {
+      if (!active) return;
+      if (!session) {
+        MemoraStore.clearUser();
+        setAuthState('signed-out');
+        setIsAuthOpen(true);
+        return;
+      }
+
+      const currentUser = MemoraStore.getUser();
+      if (currentUser.id !== session.user.id) {
+        const metadata = session.user.user_metadata;
+        const displayName = metadata['display_name'];
+        MemoraStore.setUser({
+          id: session.user.id,
+          email: session.user.email ?? '',
+          displayName:
+            typeof displayName === 'string'
+              ? displayName
+              : session.user.email?.split('@')[0] || 'Friend',
+          ...(typeof metadata['phone_number'] === 'string'
+            ? { phoneNumber: metadata['phone_number'] }
+            : {}),
+          ...(typeof metadata['bio'] === 'string' ? { bio: metadata['bio'] } : {}),
+          ...(typeof metadata['avatar_url'] === 'string'
+            ? { avatarUrl: metadata['avatar_url'] }
+            : {}),
+          role: 'user',
+          plan: 'free',
+        });
+      }
+      setAuthError('');
+      setAuthState('signed-in');
+    };
+
+    try {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
+      unsubscribeAuth = () => data.subscription.unsubscribe();
+      void supabase.auth
+        .getSession()
+        .then(({ data: sessionData, error }) => {
+          if (error) throw error;
+          applySession(sessionData.session);
+        })
+        .catch((error: unknown) => {
+          console.error('Unable to verify the Supabase session:', error);
+          if (!active) return;
+          MemoraStore.clearUser();
+          setAuthError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to reach the account service. Check the Supabase deployment settings.',
+          );
+          setAuthState('unavailable');
+        });
+    } catch (error) {
+      console.error('Unable to initialize Supabase authentication:', error);
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to reach the account service. Check the Supabase deployment settings.',
+      );
+      setAuthState('unavailable');
+    }
+
+    return () => {
+      active = false;
+      unsubscribeAuth();
+      unsubscribe();
+    };
   }, [albumId]);
+
+  if (authState === 'checking') {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] flex items-center justify-center p-6 text-[#2b2118]">
+        <p className="text-sm text-[#6e5d50]">Checking your secure account session…</p>
+      </main>
+    );
+  }
+
+  if (authState !== 'signed-in') {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] flex items-center justify-center p-6 text-[#2b2118]">
+        <div className="w-full max-w-md rounded-3xl bg-white border border-[#e8dfd1] p-8 text-center shadow-xl">
+          <h1 className="font-serif text-2xl font-bold">Sign in to open this album</h1>
+          <p className="text-sm text-[#6e5d50] mt-2">
+            Album access is only available to authenticated members.
+          </p>
+          {authError && (
+            <p className="mt-4 rounded-xl bg-red-50 border border-red-200 p-3 text-left text-xs text-red-700">
+              {authError}
+            </p>
+          )}
+          {!isAuthOpen && (
+            <button
+              onClick={() => setIsAuthOpen(true)}
+              className="mt-5 rounded-xl bg-[#2b2118] px-5 py-3 text-sm font-bold text-white"
+            >
+              Sign In or Create Account
+            </button>
+          )}
+          <AuthModal
+            isOpen={isAuthOpen}
+            onClose={() => setIsAuthOpen(false)}
+            initialMode="login"
+            onSuccess={() => setAuthState('signed-in')}
+          />
+        </div>
+      </main>
+    );
+  }
 
   // Private Access & Authorization Check (Section 7 & 18)
   const currentUser = MemoraStore.getUser();

@@ -27,8 +27,10 @@ import { StudentVerifyModal } from '@/components/pricing/StudentVerifyModal';
 import { BillingModal } from '@/components/dashboard/BillingModal';
 import { AdminModal } from '@/components/dashboard/AdminModal';
 import { SceneryBackdrop } from '@/components/album/SceneryBackdrop';
-import { CreditCard, GraduationCap, ShieldCheck, Zap } from 'lucide-react';
+import { CreditCard, ShieldCheck, Zap } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
+import type { Session } from '@supabase/supabase-js';
 
 export const Route = createFileRoute('/dashboard')({
   head: () => ({
@@ -41,6 +43,8 @@ function DashboardPage() {
   const navigate = useNavigate();
   const [albums, setAlbums] = useState<Album[]>([]);
   const [user, setUser] = useState<UserProfile>(MemoraStore.getUser());
+  const [authState, setAuthState] = useState<'checking' | 'signed-in' | 'signed-out' | 'unavailable'>('checking');
+  const [authError, setAuthError] = useState('');
   const [filter, setFilter] = useState<'all' | 'my' | 'shared'>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isJoinOpen, setIsJoinOpen] = useState(false);
@@ -51,15 +55,131 @@ function DashboardPage() {
   const [isAdminOpen, setIsAdminOpen] = useState(false);
 
   useEffect(() => {
-    setAlbums(MemoraStore.getAlbums());
-    setUser(MemoraStore.getUser());
+    MemoraStore.initialize();
+    let active = true;
+    let unsubscribeAuth = () => {};
 
-    const unsubscribe = MemoraStore.subscribe(() => {
+    const applySession = (session: Session | null) => {
+      if (!active) return;
+      if (!session) {
+        MemoraStore.clearUser();
+        setAuthState('signed-out');
+        setIsAuthOpen(true);
+        return;
+      }
+
+      const currentUser = MemoraStore.getUser();
+      if (currentUser.id !== session.user.id) {
+        const metadata = session.user.user_metadata;
+        const displayName = metadata['display_name'];
+        MemoraStore.setUser({
+          id: session.user.id,
+          email: session.user.email ?? '',
+          displayName:
+            typeof displayName === 'string'
+              ? displayName
+              : session.user.email?.split('@')[0] || 'Friend',
+          ...(typeof metadata['phone_number'] === 'string'
+            ? { phoneNumber: metadata['phone_number'] }
+            : {}),
+          ...(typeof metadata['bio'] === 'string' ? { bio: metadata['bio'] } : {}),
+          ...(typeof metadata['avatar_url'] === 'string'
+            ? { avatarUrl: metadata['avatar_url'] }
+            : {}),
+          role: 'user',
+          plan: 'free',
+        });
+      }
+      setAlbums(MemoraStore.getAlbums());
+      setUser(MemoraStore.getUser());
+      setAuthError('');
+      setAuthState('signed-in');
+      setIsAuthOpen(false);
+    };
+
+    try {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
+      unsubscribeAuth = () => data.subscription.unsubscribe();
+      void supabase.auth
+        .getSession()
+        .then(({ data: sessionData, error }) => {
+          if (error) throw error;
+          applySession(sessionData.session);
+        })
+        .catch((error: unknown) => {
+          console.error('Unable to verify the Supabase session:', error);
+          if (!active) return;
+          MemoraStore.clearUser();
+          setAuthError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to reach the account service. Check the Supabase deployment settings.',
+          );
+          setAuthState('unavailable');
+        });
+    } catch (error) {
+      console.error('Unable to initialize Supabase authentication:', error);
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to reach the account service. Check the Supabase deployment settings.',
+      );
+      setAuthState('unavailable');
+    }
+
+    const unsubscribeStore = MemoraStore.subscribe(() => {
       setAlbums(MemoraStore.getAlbums());
       setUser(MemoraStore.getUser());
     });
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribeAuth();
+      unsubscribeStore();
+    };
   }, []);
+
+  if (authState === 'checking') {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] flex items-center justify-center p-6 text-[#2b2118]">
+        <p className="text-sm text-[#6e5d50]">Checking your secure account session…</p>
+      </main>
+    );
+  }
+
+  if (authState !== 'signed-in') {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] flex items-center justify-center p-6 text-[#2b2118]">
+        <div className="w-full max-w-md rounded-3xl bg-white border border-[#e8dfd1] p-8 text-center shadow-xl">
+          <div className="w-12 h-12 rounded-2xl bg-[#e07a5f]/15 text-[#e07a5f] flex items-center justify-center mx-auto font-serif font-black text-2xl">
+            M
+          </div>
+          <h1 className="font-serif text-2xl font-bold mt-4">Sign in to MEMORA</h1>
+          <p className="text-sm text-[#6e5d50] mt-2">
+            Your private albums are available after your account is verified.
+          </p>
+          {authError && (
+            <p className="mt-4 rounded-xl bg-red-50 border border-red-200 p-3 text-left text-xs text-red-700">
+              {authError}
+            </p>
+          )}
+          {!isAuthOpen && (
+            <button
+              onClick={() => setIsAuthOpen(true)}
+              className="mt-5 rounded-xl bg-[#2b2118] px-5 py-3 text-sm font-bold text-white"
+            >
+              Sign In or Create Account
+            </button>
+          )}
+          <AuthModal
+            isOpen={isAuthOpen}
+            onClose={() => setIsAuthOpen(false)}
+            initialMode="login"
+            onSuccess={() => setAuthState('signed-in')}
+          />
+        </div>
+      </main>
+    );
+  }
 
   const handleAttemptCreate = () => {
     const check = MemoraStore.checkCanCreateAlbum();
@@ -104,11 +224,13 @@ function DashboardPage() {
             onClick={() => setIsAuthOpen(true)}
             className="cursor-pointer p-3 rounded-2xl bg-white border border-[#e8dfd1] hover:border-[#e07a5f] flex items-center gap-3 transition-colors shadow-sm"
           >
-            <img
-              src={user.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
-              alt={user.displayName}
-              className="w-10 h-10 rounded-full object-cover border border-[#e8dfd1]"
-            />
+            <div className="w-10 h-10 rounded-full bg-[#e07a5f]/10 border border-[#e8dfd1] flex items-center justify-center overflow-hidden">
+              {user.avatarUrl ? (
+                <img src={user.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
+              ) : (
+                <User className="w-5 h-5 text-[#e07a5f]" />
+              )}
+            </div>
             <div className="truncate flex-1">
               <h4 className="font-bold text-xs text-[#2b2118] truncate">{user.displayName}</h4>
               <p className="text-[10px] text-[#8c7b6f] truncate">{user.email || 'Free Account'}</p>
@@ -186,13 +308,7 @@ function DashboardPage() {
               onClick={() => setIsStudentOpen(true)}
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#6e5d50] hover:bg-[#ebdccc] hover:text-[#2b2118] transition-all cursor-pointer"
             >
-              <GraduationCap className="w-4 h-4 text-amber-600" />
-              <span>Student 50% Off</span>
-              {user.isStudentVerified && (
-                <span className="ml-auto text-[9px] bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded font-bold">
-                  Verified
-                </span>
-              )}
+              <span>Student discount info</span>
             </button>
 
             {/* Billing Link */}
@@ -205,13 +321,15 @@ function DashboardPage() {
             </button>
 
             {/* Admin Console Link */}
-            <button
-              onClick={() => setIsAdminOpen(true)}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 transition-all cursor-pointer mt-2"
-            >
-              <ShieldCheck className="w-4 h-4 text-purple-600" />
-              <span>Admin Console</span>
-            </button>
+            {user.role === 'admin' && (
+              <button
+                onClick={() => setIsAdminOpen(true)}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 transition-all cursor-pointer mt-2"
+              >
+                <ShieldCheck className="w-4 h-4 text-purple-600" />
+                <span>Admin Console</span>
+              </button>
+            )}
           </nav>
 
           {/* Quick Actions */}
@@ -259,7 +377,7 @@ function DashboardPage() {
               Welcome back, {user.displayName.split(' ')[0]}
             </h1>
             <p className="text-xs text-[#8c7b6f] mt-1">
-              Your albums are safe in the cloud. Open one to flip through or edit together.
+              Create a private album and invite the people you want to share it with.
             </p>
           </div>
 
@@ -441,7 +559,6 @@ function DashboardPage() {
       <StudentVerifyModal
         isOpen={isStudentOpen}
         onClose={() => setIsStudentOpen(false)}
-        onVerified={() => setUser(MemoraStore.getUser())}
       />
 
       <BillingModal
@@ -453,7 +570,6 @@ function DashboardPage() {
       <AdminModal
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}
-        onDataChanged={() => setUser(MemoraStore.getUser())}
       />
 
     </div>

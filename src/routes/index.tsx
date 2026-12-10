@@ -23,7 +23,7 @@ import {
 
 const TITLE = 'Memora — Create Memories. Together.';
 const DESC =
-  'A private digital scrapbook where you and the people you love can create, edit and keep memories together with turning pages and live real-time sync.';
+  'Create and design digital scrapbooks with photos, notes, stickers, and customizable pages.';
 
 export const Route = createFileRoute('/')({
   head: () => ({
@@ -41,11 +41,11 @@ export const Route = createFileRoute('/')({
 
 const features = [
   { title: 'Beautiful Scrapbook Pages', desc: 'Compose spreads with a simple, Canva-like freeform editor.', icon: Palette },
-  { title: 'Edit Together in Real Time', desc: 'See changes and notes from loved ones appear live as they happen.', icon: Sparkles },
-  { title: 'Private & Secure Albums', desc: 'Invite-only access with unique codes. No public feeds or algorithms.', icon: Lock },
-  { title: 'Group Collaboration', desc: 'Friends, college trips, family circles — one shared memory book.', icon: Users },
-  { title: 'Album Chat', desc: 'Talk right beside the pages you are building together.', icon: MessageCircle },
-  { title: 'Cloud Storage', desc: 'Safely backed up online in cloud storage, never trapped on your phone.', icon: Cloud },
+  { title: 'Flexible Scrapbook Editing', desc: 'Arrange photos, notes, shapes, and stickers on every page.', icon: Sparkles },
+  { title: 'Private Album Access', desc: 'Keep personal albums separate from public social feeds.', icon: Lock },
+  { title: 'Couple & Group Layouts', desc: 'Choose a scrapbook style that fits your memories.', icon: Users },
+  { title: 'Notes Alongside Photos', desc: 'Add captions and messages beside the memories they describe.', icon: MessageCircle },
+  { title: 'Keep Your Work Together', desc: 'Organize your scrapbook pages in one place.', icon: Cloud },
   { title: 'Realistic Page Flipping', desc: 'Turn spreads and watch pages curl like a real physical notebook.', icon: BookOpen },
   { title: 'Photos, Notes & Text', desc: 'Handwritten notes, polaroids, captions, and heartfelt quotes.', icon: Heart },
   { title: 'Drawings & Stickers', desc: 'Doodle freehand, sketch memories, and place expressive stickers.', icon: Sparkles },
@@ -150,7 +150,7 @@ function Index() {
             </div>
 
             <p className="text-xs text-[#8c7b6f]">
-              Invite-only access &bull; Encrypted cloud storage &bull; Free starter album
+              Create an account &bull; Design private scrapbook pages &bull; Start for free
             </p>
           </div>
 
@@ -162,13 +162,13 @@ function Index() {
               <div className="flex-1 p-5 flex flex-col justify-between border-r border-stone-300">
                 <div>
                   <div className="w-12 h-3 mx-auto -mt-3 mb-2 washi-tape opacity-85" />
-                  <span className="font-serif font-bold text-lg text-[#2b2118]">Lisbon Sunset</span>
+                  <span className="font-serif font-bold text-lg text-[#2b2118]">Favorite Moment</span>
                   <p className="font-hand text-base text-[#6b4e28] mt-1 leading-snug">
-                    "Watching the sky turn violet over the harbor..."
+                    "Add a note to remember this moment..."
                   </p>
                 </div>
                 <div className="w-full aspect-[4/3] rounded-lg overflow-hidden shadow-sm border-2 border-white">
-                  <img src={postcard} alt="Lisbon" className="w-full h-full object-cover" />
+                  <img src={postcard} alt="Scrapbook photo example" className="w-full h-full object-cover" />
                 </div>
               </div>
 
@@ -181,18 +181,18 @@ function Index() {
                   <span className="text-2xl">✨</span>
                 </div>
                 <div className="w-full aspect-square rounded-sm bg-white p-2 pb-5 shadow border border-stone-200">
-                  <img src={polaroid} alt="Polaroid" className="w-full h-full object-cover" />
+                  <img src={polaroid} alt="Polaroid scrapbook photo example" className="w-full h-full object-cover" />
                 </div>
                 <p className="font-hand text-sm text-[#3d2b1f] text-center">
-                  Maya & Alex &bull; Aug 2026
+                  A memory to keep
                 </p>
               </div>
             </div>
 
-            {/* Floating Live Badge */}
+            {/* Floating scrapbook badge */}
             <div className="absolute -bottom-3 -right-3 rounded-2xl bg-[#2b2118] text-white px-4 py-2 text-xs font-bold shadow-xl border border-white/20 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Maya is editing...</span>
+              <span className="w-2 h-2 rounded-full bg-[#e07a5f]" />
+              <span>Your scrapbook</span>
             </div>
           </div>
 
@@ -289,22 +289,22 @@ function Index() {
           <div className="grid gap-6 sm:grid-cols-3">
             {[
               {
-                title: 'Maya & Jonas',
-                desc: 'Two-person album &bull; 89 memories',
+                title: 'Scrapbook for Two',
+                desc: 'A private layout for shared memories',
                 img: couple,
                 tag: '2-Person',
               },
               {
-                title: 'The Okafor Family',
-                desc: 'Group album &bull; 6 members &bull; 214 memories',
+                title: 'Family Scrapbook',
+                desc: 'A place to collect family stories',
                 img: family,
                 tag: 'Family',
               },
               {
-                title: 'Goa Road Trip 2026',
-                desc: 'Group album &bull; 5 members &bull; 156 memories',
+                title: 'Travel Journal',
+                desc: 'Keep photos and notes from a trip',
                 img: group,
-                tag: 'Travel Squad',
+                tag: 'Travel',
               },
             ].map((alb, idx) => (
               <div

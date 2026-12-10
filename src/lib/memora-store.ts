@@ -8,6 +8,8 @@ export interface UserProfile {
   email: string;
   displayName: string;
   avatarUrl?: string;
+  phoneNumber?: string;
+  bio?: string;
   role: 'user' | 'admin';
   plan: 'free' | 'plus' | 'premium';
   planExpiresAt?: string; // ISO string, 30 days validity for Plus/Premium
@@ -272,584 +274,46 @@ export interface CollaboratorPresence {
   lastSeen: string;
 }
 
-// Initial Demo Seed Data
-const DEFAULT_USER: UserProfile = {
-  id: 'usr_me_01',
-  email: 'alex@example.com',
-  displayName: 'Alex Rivers',
-  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
+const GUEST_USER: UserProfile = {
+  id: 'guest',
+  email: '',
+  displayName: 'Guest',
   role: 'user',
   plan: 'free',
 };
 
-const INITIAL_ALBUMS: Album[] = [
-  {
-    id: 'alb_summer_2026',
-    title: 'Our Summer Memories',
-    description: 'Road trips, sunsets, and lazy Sunday afternoons.',
-    ownerId: 'usr_me_01',
-    type: 'two-person',
-    theme: 'romantic',
-    coverColor: '#e07a5f',
-    coverImage: 'https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=800&q=80',
-    inviteCode: 'MEM-7X29K',
-    createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    members: [
-      {
-        userId: 'usr_me_01',
-        displayName: 'Alex Rivers',
-        email: 'alex@example.com',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-        role: 'owner',
-        joinedAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-        isOnline: true,
-        color: '#e07a5f',
-      },
-      {
-        userId: 'usr_maya_02',
-        displayName: 'Maya Chen',
-        email: 'maya@example.com',
-        avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=150&q=80',
-        role: 'editor',
-        joinedAt: new Date(Date.now() - 86400000 * 4).toISOString(),
-        isOnline: true,
-        color: '#3d5a80',
-      },
-    ],
-    pages: [
-      {
-        id: 'pg_1',
-        albumId: 'alb_summer_2026',
-        position: 0,
-        title: 'Cover Spread',
-        background: 'paper-cream',
-        createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-        elements: [
-          {
-            id: 'el_1',
-            pageId: 'pg_1',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: 'Our Summer\nMemories',
-            x: 10,
-            y: 12,
-            w: 80,
-            h: 18,
-            rotation: -1,
-            z: 2,
-            style: {
-              fontFamily: 'Playfair Display',
-              fontSize: 38,
-              fontWeight: '700',
-              textAlign: 'center',
-              color: '#3d2b1f',
-            },
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_2',
-            pageId: 'pg_1',
-            albumId: 'alb_summer_2026',
-            kind: 'photo',
-            content: 'https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=800&q=80',
-            x: 15,
-            y: 32,
-            w: 70,
-            h: 46,
-            rotation: 2,
-            z: 3,
-            style: {
-              frame: 'polaroid',
-              shadow: true,
-              borderRadius: 4,
-            },
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_3',
-            pageId: 'pg_1',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: 'The journey begins here...',
-            x: 20,
-            y: 82,
-            w: 60,
-            h: 8,
-            rotation: -2,
-            z: 4,
-            style: {
-              fontFamily: 'Caveat',
-              fontSize: 26,
-              fontWeight: '600',
-              textAlign: 'center',
-              color: '#7f5539',
-            },
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_4',
-            pageId: 'pg_1',
-            albumId: 'alb_summer_2026',
-            kind: 'sticker',
-            content: '✨',
-            x: 76,
-            y: 28,
-            w: 12,
-            h: 10,
-            rotation: 12,
-            z: 5,
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_5',
-            pageId: 'pg_1',
-            albumId: 'alb_summer_2026',
-            kind: 'sticker',
-            content: '❤️',
-            x: 12,
-            y: 74,
-            w: 10,
-            h: 8,
-            rotation: -10,
-            z: 5,
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-        ],
-      },
-      {
-        id: 'pg_2',
-        albumId: 'alb_summer_2026',
-        position: 1,
-        title: 'Sunset at the Pier',
-        background: 'paper-kraft',
-        createdAt: new Date(Date.now() - 86400000 * 4).toISOString(),
-        elements: [
-          {
-            id: 'el_6',
-            pageId: 'pg_2',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: 'Sunset in Lisbon',
-            x: 8,
-            y: 8,
-            w: 70,
-            h: 10,
-            rotation: 0,
-            z: 2,
-            style: {
-              fontFamily: 'Playfair Display',
-              fontSize: 28,
-              fontWeight: '700',
-              color: '#2b2118',
-            },
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_7',
-            pageId: 'pg_2',
-            albumId: 'alb_summer_2026',
-            kind: 'photo',
-            content: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=80',
-            x: 8,
-            y: 20,
-            w: 52,
-            h: 42,
-            rotation: -3,
-            z: 3,
-            style: {
-              frame: 'polaroid',
-              shadow: true,
-            },
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_8',
-            pageId: 'pg_2',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: '"We watched the sky turn from gold to violet, eating salted caramel gelato on the pier wall. Best day ever."',
-            x: 52,
-            y: 42,
-            w: 42,
-            h: 26,
-            rotation: 1,
-            z: 4,
-            style: {
-              fontFamily: 'Caveat',
-              fontSize: 22,
-              fontWeight: '600',
-              color: '#3d2b1f',
-            },
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_9',
-            pageId: 'pg_2',
-            albumId: 'alb_summer_2026',
-            kind: 'sticker',
-            content: '☀️',
-            x: 82,
-            y: 12,
-            w: 12,
-            h: 10,
-            rotation: 15,
-            z: 5,
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-        ],
-      },
-      {
-        id: 'pg_3',
-        albumId: 'alb_summer_2026',
-        position: 2,
-        title: 'Coffee & Market Flowers',
-        background: 'paper-grid',
-        createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-        elements: [
-          {
-            id: 'el_10',
-            pageId: 'pg_3',
-            albumId: 'alb_summer_2026',
-            kind: 'photo',
-            content: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=600&q=80',
-            x: 10,
-            y: 15,
-            w: 45,
-            h: 40,
-            rotation: 2,
-            z: 2,
-            style: { frame: 'polaroid', shadow: true },
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_11',
-            pageId: 'pg_3',
-            albumId: 'alb_summer_2026',
-            kind: 'photo',
-            content: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=600&q=80',
-            x: 48,
-            y: 35,
-            w: 44,
-            h: 40,
-            rotation: -2,
-            z: 3,
-            style: { frame: 'polaroid', shadow: true },
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_12',
-            pageId: 'pg_3',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: 'Morning rituals: Fresh blooms & double espresso',
-            x: 12,
-            y: 78,
-            w: 76,
-            h: 12,
-            rotation: 0,
-            z: 4,
-            style: {
-              fontFamily: 'Caveat',
-              fontSize: 24,
-              fontWeight: '600',
-              textAlign: 'center',
-              color: '#4a382c',
-            },
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_13',
-            pageId: 'pg_3',
-            albumId: 'alb_summer_2026',
-            kind: 'sticker',
-            content: '🌸',
-            x: 80,
-            y: 20,
-            w: 12,
-            h: 10,
-            rotation: 8,
-            z: 5,
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-        ],
-      },
-      {
-        id: 'pg_4',
-        albumId: 'alb_summer_2026',
-        position: 3,
-        title: 'Road Trip Playlist',
-        background: 'paper-lines',
-        createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-        elements: [
-          {
-            id: 'el_14',
-            pageId: 'pg_4',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: 'Tracks on repeat:',
-            x: 10,
-            y: 12,
-            w: 60,
-            h: 10,
-            rotation: 0,
-            z: 2,
-            style: {
-              fontFamily: 'Playfair Display',
-              fontSize: 24,
-              fontWeight: '700',
-              color: '#3d2b1f',
-            },
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_15',
-            pageId: 'pg_4',
-            albumId: 'alb_summer_2026',
-            kind: 'text',
-            content: '1. Dreams — Fleetwood Mac\n2. Sofia — Clairo\n3. Heat Waves — Glass Animals\n4. Golden — Harry Styles',
-            x: 12,
-            y: 25,
-            w: 70,
-            h: 30,
-            rotation: 1,
-            z: 3,
-            style: {
-              fontFamily: 'Caveat',
-              fontSize: 22,
-              fontWeight: '600',
-              color: '#5c4033',
-            },
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_16',
-            pageId: 'pg_4',
-            albumId: 'alb_summer_2026',
-            kind: 'sticker',
-            content: '🎵',
-            x: 75,
-            y: 14,
-            w: 12,
-            h: 10,
-            rotation: -5,
-            z: 4,
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_17',
-            pageId: 'pg_4',
-            albumId: 'alb_summer_2026',
-            kind: 'sticker',
-            content: '✈️',
-            x: 78,
-            y: 65,
-            w: 12,
-            h: 10,
-            rotation: 15,
-            z: 4,
-            createdBy: 'usr_maya_02',
-            updatedAt: new Date().toISOString(),
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'alb_college_trip',
-    title: 'COLLEGE TRIP 2026',
-    description: 'Goa road trip with the gang!',
-    ownerId: 'usr_me_01',
-    type: 'group',
-    theme: 'travel',
-    coverColor: '#2a9d8f',
-    coverImage: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
-    inviteCode: 'MEM-9B31W',
-    createdAt: new Date(Date.now() - 86400000 * 12).toISOString(),
-    updatedAt: new Date(Date.now() - 86400000).toISOString(),
-    members: [
-      {
-        userId: 'usr_me_01',
-        displayName: 'Alex Rivers',
-        email: 'alex@example.com',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-        role: 'owner',
-        joinedAt: new Date(Date.now() - 86400000 * 12).toISOString(),
-        isOnline: true,
-        color: '#e76f51',
-      },
-      {
-        userId: 'usr_rahul_03',
-        displayName: 'Rahul Sharma',
-        email: 'rahul@example.com',
-        role: 'editor',
-        joinedAt: new Date(Date.now() - 86400000 * 10).toISOString(),
-        isOnline: true,
-        color: '#2a9d8f',
-      },
-      {
-        userId: 'usr_priya_04',
-        displayName: 'Priya Patel',
-        email: 'priya@example.com',
-        role: 'editor',
-        joinedAt: new Date(Date.now() - 86400000 * 10).toISOString(),
-        isOnline: false,
-        color: '#e9c46a',
-      },
-      {
-        userId: 'usr_aman_05',
-        displayName: 'Aman Verma',
-        email: 'aman@example.com',
-        role: 'editor',
-        joinedAt: new Date(Date.now() - 86400000 * 9).toISOString(),
-        isOnline: false,
-        color: '#264653',
-      },
-      {
-        userId: 'usr_neha_06',
-        displayName: 'Neha Kapoor',
-        email: 'neha@example.com',
-        role: 'editor',
-        joinedAt: new Date(Date.now() - 86400000 * 8).toISOString(),
-        isOnline: true,
-        color: '#f4a261',
-      },
-    ],
-    pages: [
-      {
-        id: 'pg_group_1',
-        albumId: 'alb_college_trip',
-        position: 0,
-        title: 'The Squad Arrives',
-        background: 'paper-cream',
-        createdAt: new Date(Date.now() - 86400000 * 12).toISOString(),
-        elements: [
-          {
-            id: 'el_grp_1',
-            pageId: 'pg_group_1',
-            albumId: 'alb_college_trip',
-            kind: 'text',
-            content: 'GOA 2026\nThe Road Trip',
-            x: 10,
-            y: 10,
-            w: 80,
-            h: 15,
-            rotation: 0,
-            z: 2,
-            style: {
-              fontFamily: 'Playfair Display',
-              fontSize: 32,
-              fontWeight: '700',
-              textAlign: 'center',
-              color: '#1e3d36',
-            },
-            createdBy: 'usr_rahul_03',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_grp_2',
-            pageId: 'pg_group_1',
-            albumId: 'alb_college_trip',
-            kind: 'photo',
-            content: 'https://images.unsplash.com/photo-1539635278303-d4002c07eae3?auto=format&fit=crop&w=700&q=80',
-            x: 15,
-            y: 30,
-            w: 70,
-            h: 46,
-            rotation: -2,
-            z: 3,
-            style: { frame: 'polaroid', shadow: true },
-            createdBy: 'usr_me_01',
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'el_grp_3',
-            pageId: 'pg_group_1',
-            albumId: 'alb_college_trip',
-            kind: 'sticker',
-            content: '🌴',
-            x: 78,
-            y: 25,
-            w: 12,
-            h: 10,
-            rotation: 12,
-            z: 5,
-            createdBy: 'usr_neha_06',
-            updatedAt: new Date().toISOString(),
-          },
-        ],
-      },
-    ],
-  },
-];
+function isSupabaseUserId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  );
+}
 
-const INITIAL_MESSAGES: Record<string, ChatMessage[]> = {
-  alb_summer_2026: [
-    {
-      id: 'msg_1',
-      albumId: 'alb_summer_2026',
-      userId: 'usr_maya_02',
-      userName: 'Maya Chen',
-      userColor: '#3d5a80',
-      body: 'I just uploaded the Lisbon sunset photo! Look at page 2 ❤️',
-      createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    },
-    {
-      id: 'msg_2',
-      albumId: 'alb_summer_2026',
-      userId: 'usr_me_01',
-      userName: 'Alex Rivers',
-      userColor: '#e07a5f',
-      body: 'It looks magical! Adding the gelato note right now 🍦',
-      createdAt: new Date(Date.now() - 3600000 * 1.5).toISOString(),
-    },
-    {
-      id: 'msg_3',
-      albumId: 'alb_summer_2026',
-      userId: 'usr_maya_02',
-      userName: 'Maya Chen',
-      userColor: '#3d5a80',
-      body: 'Don\'t forget our road trip playlist on page 4!',
-      createdAt: new Date(Date.now() - 1800000).toISOString(),
-    },
-  ],
-  alb_college_trip: [
-    {
-      id: 'msg_g1',
-      albumId: 'alb_college_trip',
-      userId: 'usr_rahul_03',
-      userName: 'Rahul Sharma',
-      userColor: '#2a9d8f',
-      body: 'Everyone drop your favorite photos from day 1 here!',
-      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-    },
-    {
-      id: 'msg_g2',
-      albumId: 'alb_college_trip',
-      userId: 'usr_neha_06',
-      userName: 'Neha Kapoor',
-      userColor: '#f4a261',
-      body: 'Added the squad polaroid on the first spread! 🎉',
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-    },
-  ],
-};
+function isStoredUser(value: unknown): value is UserProfile {
+  if (typeof value !== 'object' || value === null) return false;
+  const user = value as Record<string, unknown>;
+  return (
+    isSupabaseUserId(user['id']) &&
+    typeof user['email'] === 'string' &&
+    typeof user['displayName'] === 'string' &&
+    (user['phoneNumber'] === undefined || typeof user['phoneNumber'] === 'string') &&
+    (user['bio'] === undefined || typeof user['bio'] === 'string') &&
+    (user['role'] === 'user' || user['role'] === 'admin') &&
+    (user['plan'] === 'free' || user['plan'] === 'plus' || user['plan'] === 'premium')
+  );
+}
+
+function isStoredAlbum(value: unknown): value is Album {
+  if (typeof value !== 'object' || value === null) return false;
+  const album = value as Record<string, unknown>;
+  return (
+    typeof album['id'] === 'string' &&
+    isSupabaseUserId(album['ownerId']) &&
+    typeof album['title'] === 'string' &&
+    Array.isArray(album['members']) &&
+    Array.isArray(album['pages'])
+  );
+}
 
 const STORAGE_KEY = 'memora_albums_data_v2';
 const USER_STORAGE_KEY = 'memora_current_user_v2';
@@ -857,84 +321,107 @@ const PAYMENTS_STORAGE_KEY = 'memora_payments_v2';
 const STUDENTS_STORAGE_KEY = 'memora_students_v2';
 const CUSTOM_STICKERS_KEY = 'memora_custom_stickers_v2';
 
-const INITIAL_STUDENT_REQUESTS: StudentVerification[] = [
-  {
-    id: 'req_std_01',
-    userId: 'usr_maya_02',
-    userName: 'Maya Chen',
-    userEmail: 'maya@example.com',
-    collegeName: 'National Institute of Design (NID)',
-    studentIdCardUrl: 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=400&q=80',
-    status: 'approved',
-    createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-    reviewedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-];
-
-const INITIAL_PAYMENTS: PaymentRecord[] = [
-  {
-    id: 'pay_rcpt_01',
-    orderId: 'order_MEM98765432',
-    paymentId: 'pay_live_987654321',
-    userId: 'usr_maya_02',
-    userName: 'Maya Chen',
-    userEmail: 'maya@example.com',
-    plan: 'plus',
-    amountINR: 99,
-    status: 'captured',
-    couponCode: 'STUDENT50',
-    createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-];
-
 export class MemoraStore {
   private static albums: Album[] = [];
-  private static user: UserProfile = DEFAULT_USER;
-  private static messages: Record<string, ChatMessage[]> = INITIAL_MESSAGES;
-  private static payments: PaymentRecord[] = INITIAL_PAYMENTS;
-  private static studentRequests: StudentVerification[] = INITIAL_STUDENT_REQUESTS;
+  private static user: UserProfile = GUEST_USER;
+  private static messages: Record<string, ChatMessage[]> = {};
+  private static payments: PaymentRecord[] = [];
+  private static studentRequests: StudentVerification[] = [];
   private static customStickers: CustomSticker[] = [];
-  private static processedPaymentIds: Set<string> = new Set(['pay_live_987654321']);
+  private static processedPaymentIds: Set<string> = new Set();
   private static listeners: Set<() => void> = new Set();
+  private static initialized = false;
 
   static initialize() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this.initialized) return;
+    this.initialized = true;
 
     try {
       const storedUser = localStorage.getItem(USER_STORAGE_KEY);
       if (storedUser) {
-        this.user = JSON.parse(storedUser);
+        const parsedUser: unknown = JSON.parse(storedUser);
+        if (!isStoredUser(parsedUser)) {
+          this.clearLegacyDemoData();
+          return;
+        }
+        this.user = parsedUser;
       }
 
       const storedAlbums = localStorage.getItem(STORAGE_KEY);
       if (storedAlbums) {
-        this.albums = JSON.parse(storedAlbums);
-      } else {
-        this.albums = INITIAL_ALBUMS;
-        this.save();
+        const parsedAlbums: unknown = JSON.parse(storedAlbums);
+        if (!Array.isArray(parsedAlbums)) throw new Error('Stored albums are not a list.');
+        this.albums = parsedAlbums.filter(isStoredAlbum);
+        if (this.albums.length !== parsedAlbums.length) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.albums));
+        }
       }
 
       const storedPayments = localStorage.getItem(PAYMENTS_STORAGE_KEY);
       if (storedPayments) {
-        this.payments = JSON.parse(storedPayments);
+        const parsedPayments: unknown = JSON.parse(storedPayments);
+        if (!Array.isArray(parsedPayments)) throw new Error('Stored payments are not a list.');
+        this.payments = parsedPayments.filter(
+          (payment): payment is PaymentRecord =>
+            typeof payment === 'object' &&
+            payment !== null &&
+            isSupabaseUserId((payment as Record<string, unknown>)['userId']),
+        );
+        if (this.payments.length !== parsedPayments.length) {
+          localStorage.setItem(PAYMENTS_STORAGE_KEY, JSON.stringify(this.payments));
+        }
         this.payments.forEach((p) => this.processedPaymentIds.add(p.paymentId));
       }
 
       const storedStudents = localStorage.getItem(STUDENTS_STORAGE_KEY);
       if (storedStudents) {
-        this.studentRequests = JSON.parse(storedStudents);
+        const parsedStudents: unknown = JSON.parse(storedStudents);
+        if (!Array.isArray(parsedStudents)) throw new Error('Stored student requests are not a list.');
+        this.studentRequests = parsedStudents.filter(
+          (student): student is StudentVerification =>
+            typeof student === 'object' &&
+            student !== null &&
+            isSupabaseUserId((student as Record<string, unknown>)['userId']),
+        );
+        if (this.studentRequests.length !== parsedStudents.length) {
+          localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(this.studentRequests));
+        }
       }
 
       const storedStickers = localStorage.getItem(CUSTOM_STICKERS_KEY);
       if (storedStickers) {
-        this.customStickers = JSON.parse(storedStickers);
+        const parsedStickers: unknown = JSON.parse(storedStickers);
+        if (!Array.isArray(parsedStickers)) throw new Error('Stored stickers are not a list.');
+        this.customStickers = parsedStickers;
       }
 
-      // Check if plan has expired (30-day limit)
       this.checkPlanExpiry();
-    } catch {
-      this.albums = INITIAL_ALBUMS;
+    } catch (error) {
+      console.error('Unable to restore saved MEMORA data:', error);
+      this.albums = [];
+      this.messages = {};
+      this.payments = [];
+      this.studentRequests = [];
+      this.customStickers = [];
+      this.processedPaymentIds.clear();
     }
+  }
+
+  private static clearLegacyDemoData() {
+    this.user = GUEST_USER;
+    this.albums = [];
+    this.messages = {};
+    this.payments = [];
+    this.studentRequests = [];
+    this.customStickers = [];
+    this.processedPaymentIds.clear();
+    [
+      STORAGE_KEY,
+      USER_STORAGE_KEY,
+      PAYMENTS_STORAGE_KEY,
+      STUDENTS_STORAGE_KEY,
+      CUSTOM_STICKERS_KEY,
+    ].forEach((key) => localStorage.removeItem(key));
   }
 
   static subscribe(listener: () => void) {
@@ -958,7 +445,11 @@ export class MemoraStore {
     if (typeof window === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.albums));
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.user));
+      if (isSupabaseUserId(this.user.id)) {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.user));
+      } else {
+        localStorage.removeItem(USER_STORAGE_KEY);
+      }
       localStorage.setItem(PAYMENTS_STORAGE_KEY, JSON.stringify(this.payments));
       localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(this.studentRequests));
       localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(this.customStickers));
@@ -974,13 +465,38 @@ export class MemoraStore {
   }
 
   static setUser(user: UserProfile) {
+    if (!isSupabaseUserId(user.id)) {
+      throw new Error('A valid Supabase account is required.');
+    }
+
+    if (this.user.id !== user.id) {
+      this.albums = this.albums.filter(
+        (album) =>
+          album.ownerId === user.id || album.members.some((member) => member.userId === user.id),
+      );
+      const albumIds = new Set(this.albums.map((album) => album.id));
+      this.messages = Object.fromEntries(
+        Object.entries(this.messages).filter(([albumId]) => albumIds.has(albumId)),
+      );
+      this.payments = this.payments.filter((payment) => payment.userId === user.id);
+      this.studentRequests = this.studentRequests.filter((student) => student.userId === user.id);
+      this.customStickers = [];
+    }
     this.user = user;
     this.save();
   }
 
+  static clearUser() {
+    this.user = GUEST_USER;
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(USER_STORAGE_KEY);
+    }
+    this.notify();
+  }
+
   // Albums
   static getAlbums(): Album[] {
-    if (this.albums.length === 0) {
+    if (!this.initialized) {
       this.initialize();
     }
     return this.albums;
@@ -1004,6 +520,9 @@ export class MemoraStore {
   }): Album {
     const inviteCode = 'MEM-' + Math.random().toString(36).substring(2, 7).toUpperCase();
     const user = this.getUser();
+    if (!isSupabaseUserId(user.id)) {
+      throw new Error('Sign in with a Supabase account before creating an album.');
+    }
 
     const members: AlbumMember[] = [
       {
@@ -1017,20 +536,6 @@ export class MemoraStore {
         color: '#e07a5f',
       },
     ];
-
-    if (params.invitedEmails && params.invitedEmails.length > 0) {
-      params.invitedEmails.forEach((email, i) => {
-        members.push({
-          userId: `usr_invited_${Date.now()}_${i}`,
-          displayName: email.split('@')[0] || 'Friend',
-          email,
-          role: 'editor',
-          joinedAt: new Date().toISOString(),
-          isOnline: false,
-          color: ['#3d5a80', '#2a9d8f', '#e76f51', '#f4a261'][i % 4],
-        });
-      });
-    }
 
     const defaultPage: Page = {
       id: `pg_${Date.now()}_1`,
@@ -1155,13 +660,17 @@ export class MemoraStore {
   }
 
   static joinAlbumByCode(code: string): { success: boolean; album?: Album; message?: string } {
+    const user = this.getUser();
+    if (!isSupabaseUserId(user.id)) {
+      return { success: false, message: 'Sign in before joining a private album.' };
+    }
+
     const trimmed = code.trim().toUpperCase();
     const album = this.getAlbums().find((a) => a.inviteCode.toUpperCase() === trimmed);
     if (!album) {
       return { success: false, message: 'Invalid or expired invite code. Please check and try again.' };
     }
 
-    const user = this.getUser();
     const isMember = album.members.some((m) => m.userId === user.id || m.email === user.email);
 
     if (!isMember) {

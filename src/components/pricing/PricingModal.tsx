@@ -10,7 +10,6 @@ import {
   Sparkles,
   CreditCard,
   ShieldCheck,
-  GraduationCap,
   ArrowRight,
   Zap,
   Lock,
@@ -57,7 +56,7 @@ export function PricingModal({
 }: PricingModalProps) {
   const user = MemoraStore.getUser();
   const [selectedPlan, setSelectedPlan] = useState<'plus' | 'premium'>(highlightPlan);
-  const [coupon, setCoupon] = useState(user.isStudentVerified ? 'STUDENT50' : '');
+  const [coupon, setCoupon] = useState('');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -67,11 +66,8 @@ export function PricingModal({
   if (!isOpen) return null;
 
   const currentPlan = user.plan;
-  const isStudent = user.isStudentVerified && coupon.trim().toUpperCase() === 'STUDENT50';
-
   const calculateFinalPrice = (plan: 'plus' | 'premium') => {
-    const base = PLAN_CONFIG[plan].priceINR;
-    return isStudent ? Math.round(base * 0.5) : base;
+    return PLAN_CONFIG[plan].priceINR;
   };
 
   const handleStartCheckout = (plan: 'plus' | 'premium') => {
@@ -218,33 +214,6 @@ export function PricingModal({
                 Choose the perfect plan for you and your friends. Plans last 30 days and all your existing pages are always kept safe.
               </p>
 
-              {/* Student Discount Banner */}
-              <div className="mt-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs flex items-center justify-between gap-3 text-amber-900">
-                <div className="flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>
-                    <strong>Student Offer:</strong> Approved student accounts can use code <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono font-bold">STUDENT50</code> for 50% off.
-                  </span>
-                </div>
-                {!user.isStudentVerified && (
-                  <span className="text-[11px] text-amber-800 shrink-0">
-                    Available after verification
-                  </span>
-                )}
-                {user.isStudentVerified && !isStudent && (
-                  <button
-                    onClick={() => setCoupon('STUDENT50')}
-                    className="text-[11px] font-bold text-amber-800 underline hover:text-amber-950 shrink-0"
-                  >
-                    Apply Code
-                  </button>
-                )}
-                {isStudent && (
-                  <span className="text-[11px] font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
-                    50% Active
-                  </span>
-                )}
-              </div>
             </div>
 
             {/* Pricing Cards Grid */}
@@ -303,9 +272,6 @@ export function PricingModal({
                       <span className="font-serif text-3xl font-bold text-[#2b2118]">
                         ₹{calculateFinalPrice('plus')}
                       </span>
-                      {isStudent && (
-                        <span className="text-xs text-stone-400 line-through">₹{PLAN_CONFIG.plus.priceINR}</span>
-                      )}
                       <span className="text-xs text-[#8c7b6f]"> / 30 days</span>
                     </div>
                     <p className="text-[10px] text-[#8c7b6f] mt-0.5">10 pages/album &bull; 14 stickers</p>
@@ -350,9 +316,6 @@ export function PricingModal({
                       <span className="font-serif text-3xl font-bold text-[#2b2118]">
                         ₹{calculateFinalPrice('premium')}
                       </span>
-                      {isStudent && (
-                        <span className="text-xs text-stone-400 line-through">₹{PLAN_CONFIG.premium.priceINR}</span>
-                      )}
                       <span className="text-xs text-[#8c7b6f]"> / 30 days</span>
                     </div>
                     <p className="text-[10px] text-[#8c7b6f] mt-0.5">20 pages/album &bull; all stickers &bull; AI</p>
@@ -409,13 +372,7 @@ export function PricingModal({
                 <span>Base Price:</span>
                 <span>₹{PLAN_CONFIG[selectedPlan].priceINR}</span>
               </div>
-              {isStudent && (
-                <div className="flex justify-between items-center text-emerald-700 font-semibold">
-                  <span>Student Discount (50%):</span>
-                  <span>-₹{Math.round(PLAN_CONFIG[selectedPlan].priceINR * 0.5)}</span>
-                </div>
-              )}
-              {coupon.trim() && !isStudent && (
+              {coupon.trim() && (
                 <p className="text-[11px] text-[#8c7b6f]">
                   Referral reward will be validated and applied by the server.
                 </p>

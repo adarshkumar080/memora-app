@@ -77,7 +77,7 @@ export function JoinAlbumModal({ isOpen, onClose, onJoined }: JoinAlbumModalProp
               type="text"
               required
               autoFocus
-              placeholder="e.g. MEM-7X29K"
+              placeholder="MEM-XXXXX"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               className="w-full text-center font-mono uppercase tracking-widest text-lg font-bold rounded-2xl bg-white border border-[#e8dfd1] px-4 py-3 text-[#2b2118] placeholder-[#b0a094] focus:outline-none focus:ring-2 focus:ring-[#2a9d8f]"
@@ -101,9 +101,6 @@ export function JoinAlbumModal({ isOpen, onClose, onJoined }: JoinAlbumModalProp
           </button>
         </form>
 
-        <div className="mt-4 pt-3 border-t border-[#e8dfd1] text-center text-xs text-[#8c7b6f]">
-          Tip: Try demo code <code className="font-mono font-bold text-[#e07a5f]">MEM-7X29K</code> or <code className="font-mono font-bold text-[#2a9d8f]">MEM-9B31W</code>
-        </div>
       </div>
     </div>
   );
