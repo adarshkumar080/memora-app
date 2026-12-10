@@ -35,6 +35,10 @@ function envValue(env: unknown, key: string): string | undefined {
   return value && value.length > 0 ? value : undefined;
 }
 
+function isNewSupabaseApiKey(value: string): boolean {
+  return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
+}
+
 function getConfig(env: unknown) {
   const supabaseUrl = envValue(env, "SUPABASE_URL") ?? envValue(env, "VITE_SUPABASE_URL");
   const serviceKey = envValue(env, "SUPABASE_SERVICE_ROLE_KEY");
@@ -78,7 +82,11 @@ async function serviceRequest(
   const { supabaseUrl, serviceKey } = getConfig(env);
   const headers = new Headers(init.headers);
   headers.set("apikey", serviceKey);
-  headers.set("authorization", `Bearer ${serviceKey}`);
+  if (isNewSupabaseApiKey(serviceKey)) {
+    headers.delete("authorization");
+  } else {
+    headers.set("authorization", `Bearer ${serviceKey}`);
+  }
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }

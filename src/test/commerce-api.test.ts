@@ -54,6 +54,47 @@ describe("commerce API", () => {
     });
   });
 
+  it("uses a new Supabase secret key only as the apikey for admin requests", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          id: "user-1",
+          email: "friend@example.com",
+          email_confirmed_at: "2025-01-01T00:00:00.000Z",
+          user_metadata: {},
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ plan: "premium", expires_at: null }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await handleCommerceRequest(
+      new Request("https://memora.example/api/promo/redeem", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer user-access-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ code: "FOR-U<3" }),
+      }),
+      {
+        ...env,
+        SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test",
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const authRequestHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(authRequestHeaders.get("authorization")).toBe("Bearer user-access-token");
+    const rpcRequestHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+    expect(rpcRequestHeaders.get("apikey")).toBe("sb_secret_test");
+    expect(rpcRequestHeaders.has("authorization")).toBe(false);
+    await expect(response.json()).resolves.toEqual({
+      plan: "premium",
+      expiresAt: null,
+    });
+  });
+
   it("uses the server price instead of a client-supplied payment amount", async () => {
     const fetchMock = vi
       .fn()
