@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Album, Page, PageElement } from '@/lib/memora-store';
 import { ChevronLeft, ChevronRight, Edit3, Sparkles, BookOpen } from 'lucide-react';
 import { SceneryBackdrop } from './SceneryBackdrop';
+import { CroppedImage, ShapeArtwork } from './PageElementArtwork';
 
 interface NotebookFlipbookProps {
   album: Album;
@@ -18,6 +19,7 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
   const [dragAngle, setDragAngle] = useState(0);
 
   const dragStartX = useRef<number | null>(null);
+  const dragAngleRef = useRef(0);
   const didMoveRef = useRef(false);
   const bookRef = useRef<HTMLDivElement>(null);
   const flipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,12 +38,12 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
   const canGoNext = spreadIndex + 2 < totalPages;
   const canGoPrev = spreadIndex > 0;
 
-  const clearFlipTimer = () => {
+  const clearFlipTimer = useCallback(() => {
     if (flipTimerRef.current) {
       clearTimeout(flipTimerRef.current);
       flipTimerRef.current = null;
     }
-  };
+  }, []);
 
   const triggerFlip = useCallback(
     (dir: FlipDirection) => {
@@ -73,7 +75,7 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
         setFlipActive(false);
       }, 620);
     },
-    [flipDir, canGoNext, canGoPrev, totalPages]
+    [flipDir, canGoNext, canGoPrev, totalPages, clearFlipTimer]
   );
 
   useEffect(() => {
@@ -82,17 +84,18 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') triggerFlip('prev');
     };
     window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      clearFlipTimer();
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, [triggerFlip]);
+
+  useEffect(() => () => clearFlipTimer(), [clearFlipTimer]);
 
   const onDragStart = (e: React.MouseEvent | React.TouchEvent) => {
     if (flipDir !== null) return;
     const clientX = 'touches' in e ? e.touches[0]!.clientX : e.clientX;
     dragStartX.current = clientX;
     didMoveRef.current = false;
+    dragAngleRef.current = 0;
+    setDragAngle(0);
   };
 
   const onDragMove = (e: React.MouseEvent | React.TouchEvent) => {
@@ -108,15 +111,18 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
     let angle = (delta / halfW) * 145;
     if (!canGoNext && angle < 0) angle = 0;
     if (!canGoPrev && angle > 0) angle = 0;
-    setDragAngle(Math.max(-145, Math.min(145, angle)));
+    const boundedAngle = Math.max(-145, Math.min(145, angle));
+    dragAngleRef.current = boundedAngle;
+    setDragAngle(boundedAngle);
   };
 
   const onDragEnd = () => {
     if (dragStartX.current === null) return;
     const moved = didMoveRef.current;
-    const finalAngle = dragAngle;
+    const finalAngle = dragAngleRef.current;
     dragStartX.current = null;
     didMoveRef.current = false;
+    dragAngleRef.current = 0;
     setIsDragging(false);
     setDragAngle(0);
 
@@ -149,58 +155,36 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
     const frame = el.style?.frame || 'polaroid';
     if (frame === 'filmstrip') {
       return (
-        <div className="bg-[#1b1815] p-2 shadow-lg rounded-md border border-stone-700 overflow-hidden">
-          <img src={el.content} alt="Memory" className="w-full h-auto object-cover aspect-[4/3]" loading="lazy" />
+        <div className="h-full bg-[#1b1815] p-2 shadow-lg rounded-md border border-stone-700 overflow-hidden">
+          <CroppedImage src={el.content} alt="Memory" element={el} />
         </div>
       );
     }
     if (frame === 'polaroid') {
       return (
-        <div className="bg-white p-1.5 pb-5 shadow-md rounded-sm border border-stone-200 overflow-hidden">
-          <div className="w-10 h-2.5 mx-auto -mt-3 mb-1 washi-tape opacity-85" />
-          <img src={el.content} alt="Memory" className="w-full h-auto object-cover rounded-sm aspect-[4/3]" loading="lazy" />
+        <div className="h-full flex flex-col bg-white p-1.5 pb-5 shadow-md rounded-sm border border-stone-200 overflow-hidden">
+          <div className="w-10 h-2.5 mx-auto -mt-3 mb-1 washi-tape opacity-85 shrink-0" />
+          <div className="min-h-0 flex-1">
+            <CroppedImage src={el.content} alt="Memory" element={el} />
+          </div>
         </div>
       );
     }
     return (
-      <div className="rounded-lg overflow-hidden shadow border border-white/60">
-        <img src={el.content} alt="Memory" className="w-full h-auto object-cover aspect-[4/3]" loading="lazy" />
+      <div className="h-full rounded-lg overflow-hidden shadow border border-white/60">
+        <CroppedImage src={el.content} alt="Memory" element={el} />
       </div>
     );
   };
 
-  const renderShape = (el: PageElement) => {
-    const shapeType = el.style?.shapeType || (el.content as any) || 'rect';
-    const fill = el.style?.backgroundColor || '#e07a5f';
-    if (shapeType === 'line') {
-      return <div className="w-full h-0.5 rounded-full" style={{ backgroundColor: fill }} />;
-    }
-    if (shapeType === 'circle') {
-      return <div className="w-full aspect-square rounded-full" style={{ backgroundColor: fill }} />;
-    }
-    return (
-      <div
-        className="w-full min-h-[48px]"
-        style={{
-          height: el.h ? `${el.h * 2.6}px` : '56px',
-          backgroundColor: fill,
-          borderRadius: `${el.style?.borderRadius ?? 12}px`,
-          border: el.style?.borderWidth
-            ? `${el.style.borderWidth}px solid ${el.style.borderColor || 'transparent'}`
-            : undefined,
-        }}
-      />
-    );
-  };
+  const renderShape = (el: PageElement) => <ShapeArtwork element={el} />;
 
   const renderSticker = (el: PageElement) => {
     if (el.content.startsWith('http') || el.content.startsWith('data:image')) {
       return (
-        <img
-          src={el.content}
-          alt="Custom sticker"
-          className="w-full h-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)]"
-        />
+        <div className="w-full h-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)]">
+          <CroppedImage src={el.content} alt="Custom sticker" element={el} />
+        </div>
       );
     }
     if (el.content.startsWith('badge:')) {
@@ -236,6 +220,7 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
         left: `${el.x}%`,
         top: `${el.y}%`,
         width: `${el.w}%`,
+        height: el.kind === 'text' ? undefined : `${el.h}%`,
         transform: `rotate(${el.rotation}deg)`,
         zIndex: el.z,
         opacity: el.style?.opacity ?? 1,
@@ -260,7 +245,7 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
       {el.kind === 'photo' && renderPhoto(el)}
       {el.kind === 'shape' && renderShape(el)}
       {el.kind === 'sticker' && renderSticker(el)}
-      {el.kind === 'drawing' && <img src={el.content} alt="Drawing" className="w-full h-auto" />}
+      {el.kind === 'drawing' && <img src={el.content} alt="Drawing" className="w-full h-full object-contain" />}
     </div>
   );
 

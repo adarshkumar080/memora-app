@@ -43,6 +43,8 @@ import { AlbumShareModal } from './AlbumShareModal';
 import { AIPageGeneratorModal } from './AIPageGeneratorModal';
 import { SceneryBackdrop } from './SceneryBackdrop';
 import { PricingModal } from '@/components/pricing/PricingModal';
+import { CroppedImage, ShapeArtwork } from './PageElementArtwork';
+import { FreeformStickerCropper } from './FreeformStickerCropper';
 
 interface ScrapbookEditorProps {
   album: Album;
@@ -107,6 +109,7 @@ export function ScrapbookEditor({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stickerFileInputRef = useRef<HTMLInputElement>(null);
+  const shapeImageInputRef = useRef<HTMLInputElement>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   // Custom Sticker Studio State
@@ -116,6 +119,8 @@ export function ScrapbookEditor({
   const [stickerCreatorOpen, setStickerCreatorOpen] = useState(false);
   const [stickerTab, setStickerTab] = useState<'url' | 'upload' | 'badge'>('upload');
   const [stickerUrlInput, setStickerUrlInput] = useState('');
+  const [stickerCropSource, setStickerCropSource] = useState<string | null>(null);
+  const [stickerCropLabel, setStickerCropLabel] = useState('');
   const [badgeTextInput, setBadgeTextInput] = useState('');
   const [badgeColor, setBadgeColor] = useState('#e07a5f');
 
@@ -133,6 +138,14 @@ export function ScrapbookEditor({
 
   const currentPage: Page | undefined = album.pages[currentPageIndex] || album.pages[0];
   const selectedElement = currentPage?.elements.find((el) => el.id === selectedElementId);
+  const selectedElementHasEditableImage =
+    selectedElement?.kind === 'photo' ||
+    (selectedElement?.kind === 'sticker' &&
+      (selectedElement.content.startsWith('http') ||
+        selectedElement.content.startsWith('data:image'))) ||
+    (selectedElement?.kind === 'shape' && Boolean(selectedElement.style?.imageFill));
+  const getNextZIndex = () =>
+    (currentPage?.elements.reduce((highest, element) => Math.max(highest, element.z), 0) || 0) + 1;
 
   const notifySave = useCallback(() => {
     setSaveStatus('saving');
@@ -312,7 +325,7 @@ export function ScrapbookEditor({
       w: 60,
       h: 15,
       rotation: type === 'note' ? -2 : 0,
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
       style: styles[type],
     });
     if (created) setSelectedElementId(created.id);
@@ -330,7 +343,7 @@ export function ScrapbookEditor({
       w: 12,
       h: 12,
       rotation: Math.floor(Math.random() * 20) - 10,
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
     });
     if (created) setSelectedElementId(created.id);
     notifySave();
@@ -346,9 +359,9 @@ export function ScrapbookEditor({
       x: 30,
       y: 35,
       w: shapeType === 'line' ? 50 : 28,
-      h: shapeType === 'line' ? 4 : 24,
+      h: shapeType === 'line' ? 1 : shapeType === 'rect' ? 16 : 34,
       rotation: 0,
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
       style: {
         shapeType,
         backgroundColor: shapeType === 'rect' ? (currentPage.customTheme?.palette.noteBgColor || '#ffffff') : accent,
@@ -375,7 +388,7 @@ export function ScrapbookEditor({
       w: 50,
       h: 42,
       rotation: Math.floor(Math.random() * 8) - 4,
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
       style: { frame, shadow: true },
     });
     if (created) setSelectedElementId(created.id);
@@ -401,22 +414,25 @@ export function ScrapbookEditor({
 
       pushUndoSnapshot();
       const frame = currentPage.customTheme?.frameStyle || 'polaroid';
-      const baseZ = (currentPage.elements.length || 0) + 1;
-      const photoSize = dataUrls.length > 1 ? 38 : 50;
+      const baseZ = getNextZIndex();
+      const columns = Math.ceil(Math.sqrt(dataUrls.length));
+      const rows = Math.ceil(dataUrls.length / columns);
+      const photoWidth = dataUrls.length === 1 ? 50 : Math.min(40, (84 - (columns - 1) * 4) / columns);
+      const photoHeight = dataUrls.length === 1 ? 42 : Math.min(34, (78 - (rows - 1) * 5) / rows);
       let lastCreatedId: string | null = null;
 
       dataUrls.forEach((url, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const x = dataUrls.length === 1 ? 18 : Math.min(54, 8 + col * 42 + (idx % 3) * 2);
-        const y = dataUrls.length === 1 ? 22 : Math.min(62, 12 + row * 28 + (col * 4));
+        const col = idx % columns;
+        const row = Math.floor(idx / columns);
+        const x = dataUrls.length === 1 ? 18 : 8 + col * (photoWidth + 4);
+        const y = dataUrls.length === 1 ? 22 : 10 + row * (photoHeight + 5);
         const created = MemoraStore.addElement(album.id, currentPage.id, {
           kind: 'photo',
           content: url,
           x,
           y,
-          w: photoSize,
-          h: Math.round(photoSize * 0.84),
+          w: photoWidth,
+          h: photoHeight,
           rotation: dataUrls.length === 1 ? Math.floor(Math.random() * 8) - 4 : (idx % 2 === 0 ? -4 : 4),
           z: baseZ + idx,
           style: { frame, shadow: true },
@@ -447,7 +463,7 @@ export function ScrapbookEditor({
       w: widthPct,
       h: widthPct,
       rotation: Math.floor(Math.random() * 14) - 7,
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
     });
     if (created) setSelectedElementId(created.id);
     notifySave();
@@ -459,18 +475,61 @@ export function ScrapbookEditor({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (!dataUrl) return;
-      const saved = MemoraStore.addCustomSticker({
-        label: file.name.replace(/\.[^/.]+$/, '').slice(0, 20) || 'My Sticker',
-        kind: 'image',
-        content: dataUrl,
-      });
-      handleAddCustomStickerToPage(saved.content, 20);
-      setStickerCreatorOpen(false);
-      toast.success('Personal sticker saved & added!');
+      const dataUrl = event.target?.result;
+      if (typeof dataUrl !== 'string' || !dataUrl) {
+        toast.error('Could not read the selected sticker image.');
+        return;
+      }
+      setStickerCropLabel(file.name.replace(/\.[^/.]+$/, '').slice(0, 20) || 'My Sticker');
+      setStickerCropSource(dataUrl);
     };
+    reader.onerror = () => toast.error('Could not read the selected sticker image.');
     reader.readAsDataURL(file);
+  };
+
+  const handleSaveCroppedSticker = (content: string) => {
+    const saved = MemoraStore.addCustomSticker({
+      label: stickerCropLabel || 'My Sticker',
+      kind: 'image',
+      content,
+    });
+    handleAddCustomStickerToPage(saved.content, 20);
+    setStickerCropSource(null);
+    setStickerCropLabel('');
+    setStickerUrlInput('');
+    setStickerCreatorOpen(false);
+    toast.success('Cutout saved & added to your stickers!');
+  };
+
+  const handleShapeImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedElement || selectedElement.kind !== 'shape' || !currentPage) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const imageFill = event.target?.result;
+      if (typeof imageFill !== 'string' || !imageFill) {
+        toast.error('Could not read the selected image.');
+        return;
+      }
+      pushUndoSnapshot();
+      MemoraStore.updateElement(album.id, currentPage.id, selectedElement.id, {
+        style: { ...selectedElement.style, imageFill },
+      });
+      notifySave();
+    };
+    reader.onerror = () => toast.error('Could not read the selected image.');
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveShapeImage = () => {
+    if (!selectedElement || selectedElement.kind !== 'shape' || !currentPage) return;
+    pushUndoSnapshot();
+    const style = { ...selectedElement.style };
+    delete style.imageFill;
+    MemoraStore.updateElement(album.id, currentPage.id, selectedElement.id, { style });
+    notifySave();
   };
 
   const handleSaveUrlSticker = () => {
@@ -479,15 +538,8 @@ export function ScrapbookEditor({
       toast.error('Please enter a valid http:// or https:// image URL.');
       return;
     }
-    const saved = MemoraStore.addCustomSticker({
-      label: 'Web Sticker',
-      kind: 'image',
-      content: url,
-    });
-    handleAddCustomStickerToPage(saved.content, 20);
-    setStickerUrlInput('');
-    setStickerCreatorOpen(false);
-    toast.success('Website sticker added to your pack!');
+    setStickerCropLabel('Web Sticker');
+    setStickerCropSource(url);
   };
 
   const handleSaveBadgeSticker = () => {
@@ -525,7 +577,7 @@ export function ScrapbookEditor({
       w: 78,
       h: 58,
       rotation: 0,
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
     });
     if (created) setSelectedElementId(created.id);
     setIsDrawingOpen(false);
@@ -616,7 +668,7 @@ export function ScrapbookEditor({
       ...selectedElement,
       x: Math.min(selectedElement.x + 4, 85),
       y: Math.min(selectedElement.y + 4, 85),
-      z: (currentPage.elements.length || 0) + 1,
+      z: getNextZIndex(),
     });
     if (dup) setSelectedElementId(dup.id);
     notifySave();
@@ -643,9 +695,29 @@ export function ScrapbookEditor({
     if (!selectedElement || !currentPage) return;
     pushUndoSnapshot();
     MemoraStore.updateElement(album.id, currentPage.id, selectedElement.id, {
-      z: selectedElement.z + 1,
+      z: getNextZIndex(),
     });
     notifySave();
+  };
+
+  const handleSelectElement = (e: React.MouseEvent, elementId: string) => {
+    e.stopPropagation();
+    if (!currentPage) return;
+    const element = currentPage.elements.find((item) => item.id === elementId);
+    if (!element) return;
+
+    const topElement = currentPage.elements.reduce(
+      (top, item) => (item.z >= top.z ? item : top),
+      currentPage.elements[0]!
+    );
+    if (topElement.id !== elementId) {
+      pushUndoSnapshot();
+      MemoraStore.updateElement(album.id, currentPage.id, elementId, {
+        z: currentPage.elements.reduce((highest, item) => Math.max(highest, item.z), 0) + 1,
+      });
+      notifySave();
+    }
+    setSelectedElementId(elementId);
   };
 
   const handleSendBackward = () => {
@@ -661,30 +733,26 @@ export function ScrapbookEditor({
     const frame = el.style?.frame || 'polaroid';
     if (frame === 'polaroid') {
       return (
-        <div className="bg-white p-2 pb-6 shadow-md rounded-sm border border-stone-200 overflow-hidden">
-          <div className="w-12 h-3 mx-auto -mt-3.5 mb-1 washi-tape opacity-85" />
-          <img
-            src={el.content}
-            alt="Memory"
-            className="w-full h-auto object-cover rounded-sm aspect-[4/3] pointer-events-none"
-          />
+        <div className="h-full flex flex-col bg-white p-2 pb-6 shadow-md rounded-sm border border-stone-200 overflow-hidden">
+          <div className="w-12 h-3 mx-auto -mt-3.5 mb-1 washi-tape opacity-85 shrink-0" />
+          <div className="min-h-0 flex-1">
+            <CroppedImage src={el.content} alt="Memory" element={el} />
+          </div>
         </div>
       );
     }
     if (frame === 'filmstrip') {
       return (
-        <div className="bg-[#1b1815] p-2.5 shadow-xl rounded-md border border-stone-700 overflow-hidden">
-          <div className="flex justify-between mb-1.5 px-1 opacity-55">
+        <div className="h-full flex flex-col bg-[#1b1815] p-2.5 shadow-xl rounded-md border border-stone-700 overflow-hidden">
+          <div className="flex justify-between mb-1.5 px-1 opacity-55 shrink-0">
             {[0, 1, 2, 3, 4].map((d) => (
               <span key={d} className="w-2 h-1.5 rounded-[1px] bg-stone-300" />
             ))}
           </div>
-          <img
-            src={el.content}
-            alt="Memory"
-            className="w-full h-auto object-cover aspect-[4/3] pointer-events-none"
-          />
-          <div className="flex justify-between mt-1.5 px-1 opacity-55">
+          <div className="min-h-0 flex-1">
+            <CroppedImage src={el.content} alt="Memory" element={el} />
+          </div>
+          <div className="flex justify-between mt-1.5 px-1 opacity-55 shrink-0">
             {[0, 1, 2, 3, 4].map((d) => (
               <span key={d} className="w-2 h-1.5 rounded-[1px] bg-stone-300" />
             ))}
@@ -694,98 +762,27 @@ export function ScrapbookEditor({
     }
     if (frame === 'tape-corners' || frame === 'tape-top') {
       return (
-        <div className="relative bg-white p-1.5 shadow-lg rounded-md border border-stone-200">
+        <div className="relative h-full bg-white p-1.5 shadow-lg rounded-md border border-stone-200">
           <div className="absolute -top-2 left-3 w-10 h-3 washi-tape-coral opacity-85" />
           <div className="absolute -top-2 right-3 w-10 h-3 washi-tape-sage opacity-85" />
-          <img
-            src={el.content}
-            alt="Memory"
-            className="w-full h-auto object-cover rounded-sm aspect-[4/3] pointer-events-none"
-          />
+          <CroppedImage src={el.content} alt="Memory" element={el} />
         </div>
       );
     }
     if (frame === 'none') {
       return (
-        <img
-          src={el.content}
-          alt="Memory"
-          className="w-full h-auto object-cover aspect-[4/3] pointer-events-none"
-        />
+        <CroppedImage src={el.content} alt="Memory" element={el} />
       );
     }
     return (
-      <div className="rounded-2xl overflow-hidden shadow-lg border-2 border-white/80">
-        <img
-          src={el.content}
-          alt="Memory"
-          className="w-full h-auto object-cover aspect-[4/3] pointer-events-none"
-        />
+      <div className="h-full rounded-2xl overflow-hidden shadow-lg border-2 border-white/80">
+        <CroppedImage src={el.content} alt="Memory" element={el} />
       </div>
     );
   };
 
   const renderShape = (el: PageElement) => {
-    const shapeType = el.style?.shapeType || (el.content as any) || 'rect';
-    const fill = el.style?.backgroundColor || '#e07a5f';
-    const borderColor = el.style?.borderColor || 'transparent';
-    const borderWidth = el.style?.borderWidth ?? 0;
-
-    if (shapeType === 'line') {
-      return (
-        <div
-          className="w-full h-1 rounded-full"
-          style={{ backgroundColor: fill }}
-        />
-      );
-    }
-    if (shapeType === 'heart') {
-      return (
-        <svg viewBox="0 0 100 90" className="w-full h-auto drop-shadow-sm">
-          <path
-            d="M50 84 C20 62 4 44 4 25 C4 12 14 3 27 3 C36 3 45 9 50 17 C55 9 64 3 73 3 C86 3 96 12 96 25 C96 44 80 62 50 84 Z"
-            fill={fill}
-            stroke={borderColor}
-            strokeWidth={borderWidth}
-          />
-        </svg>
-      );
-    }
-    if (shapeType === 'star') {
-      return (
-        <svg viewBox="0 0 100 100" className="w-full h-auto drop-shadow-sm">
-          <polygon
-            points="50,4 63,36 98,38 71,60 79,95 50,76 21,95 29,60 2,38 37,36"
-            fill={fill}
-            stroke={borderColor}
-            strokeWidth={borderWidth}
-          />
-        </svg>
-      );
-    }
-    if (shapeType === 'circle') {
-      return (
-        <div
-          className="w-full aspect-square rounded-full"
-          style={{
-            backgroundColor: fill,
-            border: borderWidth ? `${borderWidth}px solid ${borderColor}` : undefined,
-          }}
-        />
-      );
-    }
-    return (
-      <div
-        className="w-full min-h-[72px]"
-        style={{
-          height: el.h ? `${el.h * 4}px` : '80px',
-          backgroundColor: fill,
-          borderRadius: `${el.style?.borderRadius ?? 14}px`,
-          border: borderWidth ? `${borderWidth}px solid ${borderColor}` : undefined,
-          boxShadow: el.style?.shadow ? '0 8px 20px rgba(0,0,0,0.08)' : undefined,
-        }}
-      />
-    );
+    return <ShapeArtwork element={el} />;
   };
 
   return (
@@ -967,6 +964,13 @@ export function ScrapbookEditor({
             accept="image/*"
             className="hidden"
           />
+          <input
+            type="file"
+            ref={shapeImageInputRef}
+            onChange={handleShapeImageUpload}
+            accept="image/*"
+            className="hidden"
+          />
         </div>
 
         {/* LEFT FLYOUT DRAWER */}
@@ -1113,7 +1117,7 @@ export function ScrapbookEditor({
                         className="w-full py-3 rounded-xl border-2 border-dashed border-[#e07a5f]/40 bg-[#faf7f2] hover:bg-[#e07a5f]/10 text-[#e07a5f] flex flex-col items-center gap-1 text-[11px] font-bold cursor-pointer"
                       >
                         <Upload className="w-4 h-4" />
-                        <span>Upload PNG / Sticker Image</span>
+                        <span>Upload &amp; Freehand Cutout</span>
                       </button>
                     )}
 
@@ -1140,7 +1144,7 @@ export function ScrapbookEditor({
                           onClick={handleSaveUrlSticker}
                           className="w-full py-1.5 rounded-xl bg-[#2b2118] text-white text-[11px] font-bold hover:bg-black cursor-pointer"
                         >
-                          Save &amp; Add to Page
+                          Crop &amp; Continue
                         </button>
                       </div>
                     )}
@@ -1371,10 +1375,7 @@ export function ScrapbookEditor({
                   key={el.id}
                   onMouseDown={(e) => handleDragStart(e, el.id)}
                   onTouchStart={(e) => handleDragStart(e, el.id)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedElementId(el.id);
-                  }}
+                  onClick={(e) => handleSelectElement(e, el.id)}
                   className={`absolute cursor-move select-none ${
                     dragPos?.id === el.id ? '' : 'transition-shadow'
                   } ${
@@ -1386,6 +1387,7 @@ export function ScrapbookEditor({
                     left: `${liveX}%`,
                     top: `${liveY}%`,
                     width: `${el.w}%`,
+                    height: el.kind === 'text' ? undefined : `${el.h}%`,
                     transform: `rotate(${el.rotation}deg)`,
                     zIndex: el.z,
                     opacity: el.style?.opacity ?? 1,
@@ -1429,11 +1431,9 @@ export function ScrapbookEditor({
                   {el.kind === 'sticker' && (() => {
                     if (el.content.startsWith('http') || el.content.startsWith('data:image')) {
                       return (
-                        <img
-                          src={el.content}
-                          alt="Custom sticker"
-                          className="w-full h-auto object-contain pointer-events-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)]"
-                        />
+                        <div className="w-full h-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)] pointer-events-none">
+                          <CroppedImage src={el.content} alt="Custom sticker" element={el} />
+                        </div>
                       );
                     }
                     if (el.content.startsWith('badge:')) {
@@ -1470,7 +1470,7 @@ export function ScrapbookEditor({
                     <img
                       src={el.content}
                       alt="Drawing"
-                      className="w-full h-auto filter drop-shadow pointer-events-none"
+                      className="w-full h-full filter drop-shadow pointer-events-none object-contain"
                     />
                   )}
                 </div>
@@ -1544,7 +1544,7 @@ export function ScrapbookEditor({
 
         {/* RIGHT CONTEXTUAL INSPECTOR PANEL (appears when an element is selected) */}
         {selectedElement && currentPage && (
-          <aside className="hidden md:flex w-60 bg-[#faf7f2] border-l border-[#e8dfd1] p-4 flex-col gap-4 overflow-y-auto shrink-0 z-10 shadow-lg animate-in slide-in-from-right duration-150">
+          <aside className="absolute bottom-0 right-0 flex w-full max-h-[45%] md:relative md:bottom-auto md:right-auto md:w-60 md:max-h-full bg-[#faf7f2] border-l border-[#e8dfd1] p-4 flex-col gap-4 overflow-y-auto shrink-0 z-30 shadow-lg animate-in slide-in-from-right duration-150">
             <div className="flex items-center justify-between border-b border-[#e8dfd1] pb-2">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2b2118]">
                 <Sliders className="w-3.5 h-3.5 text-[#e07a5f]" />
@@ -1561,7 +1561,7 @@ export function ScrapbookEditor({
             {/* Size / Width Slider */}
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-semibold text-[#5a483c]">
-                <span>Size / Width</span>
+                <span>Width</span>
                 <span>{Math.round(selectedElement.w)}%</span>
               </div>
               <input
@@ -1578,6 +1578,33 @@ export function ScrapbookEditor({
                 className="w-full accent-[#e07a5f]"
               />
             </div>
+
+            {selectedElement.kind !== 'text' && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-semibold text-[#5a483c]">
+                  <span>Height</span>
+                  <span>{Math.round(selectedElement.h)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={
+                    selectedElement.kind === 'shape' && selectedElement.style?.shapeType === 'line'
+                      ? 1
+                      : 4
+                  }
+                  max={90}
+                  value={selectedElement.h}
+                  aria-label="Element height"
+                  onChange={(e) => {
+                    MemoraStore.updateElement(album.id, currentPage.id, selectedElement.id, {
+                      h: Number(e.target.value),
+                    });
+                    notifySave();
+                  }}
+                  className="w-full accent-[#e07a5f]"
+                />
+              </div>
+            )}
 
             {/* Rotation Slider */}
             <div className="space-y-1">
@@ -1615,6 +1642,98 @@ export function ScrapbookEditor({
                 className="w-full accent-[#e07a5f]"
               />
             </div>
+
+            {selectedElementHasEditableImage && (
+              <div className="space-y-3 pt-2 border-t border-[#e8dfd1]">
+                <h3 className="text-[11px] font-semibold text-[#5a483c]">
+                  {selectedElement.kind === 'shape' ? 'Crop Shape Photo' : 'Crop / Image Shape'}
+                </h3>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(['cover', 'contain'] as const).map((fit) => (
+                    <button
+                      key={fit}
+                      type="button"
+                      onClick={() => updateSelectedStyle({ imageFit: fit })}
+                      className={`py-1.5 rounded-lg border text-[11px] capitalize ${
+                        (selectedElement.style?.imageFit ||
+                          (selectedElement.kind === 'photo' || selectedElement.kind === 'shape'
+                            ? 'cover'
+                            : 'contain')) === fit
+                          ? 'bg-[#2b2118] text-white border-[#2b2118]'
+                          : 'bg-white border-[#e8dfd1]'
+                      }`}
+                    >
+                      {fit === 'cover' ? 'Fill & Crop' : 'Fit Whole Image'}
+                    </button>
+                  ))}
+                </div>
+                {selectedElement.kind !== 'shape' && (
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['none', 'circle', 'heart', 'star'] as const).map((shape) => (
+                      <button
+                        key={shape}
+                        type="button"
+                        onClick={() => updateSelectedStyle({ imageShape: shape })}
+                        className={`py-1.5 rounded-lg border text-[10px] capitalize ${
+                          (selectedElement.style?.imageShape || 'none') === shape
+                            ? 'bg-[#2b2118] text-white border-[#2b2118]'
+                            : 'bg-white border-[#e8dfd1]'
+                        }`}
+                      >
+                        {shape}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <label className="block text-[10px] font-semibold text-[#5a483c]">
+                  Zoom {Math.round((selectedElement.style?.imageZoom ?? 1) * 100)}%
+                  <input
+                    type="range"
+                    min={100}
+                    max={300}
+                    step={10}
+                    value={Math.round((selectedElement.style?.imageZoom ?? 1) * 100)}
+                    onChange={(e) => updateSelectedStyle({ imageZoom: Number(e.target.value) / 100 })}
+                    className="w-full accent-[#e07a5f]"
+                    aria-label="Image crop zoom"
+                  />
+                </label>
+                {(selectedElement.style?.imageFit === 'cover' ||
+                  ((selectedElement.kind === 'photo' || selectedElement.kind === 'shape') &&
+                    !selectedElement.style?.imageFit)) && (
+                  <>
+                    <label className="block text-[10px] font-semibold text-[#5a483c]">
+                      Horizontal crop
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={selectedElement.style?.imagePositionX ?? 50}
+                        onChange={(e) =>
+                          updateSelectedStyle({ imagePositionX: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#e07a5f]"
+                        aria-label="Horizontal image crop"
+                      />
+                    </label>
+                    <label className="block text-[10px] font-semibold text-[#5a483c]">
+                      Vertical crop
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={selectedElement.style?.imagePositionY ?? 50}
+                        onChange={(e) =>
+                          updateSelectedStyle({ imagePositionY: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#e07a5f]"
+                        aria-label="Vertical image crop"
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* TEXT-SPECIFIC CONTROLS */}
             {selectedElement.kind === 'text' && (
@@ -1760,6 +1879,24 @@ export function ScrapbookEditor({
                     />
                   ))}
                 </div>
+                {selectedElement.style?.shapeType !== 'line' && (
+                  <button
+                    type="button"
+                    onClick={() => shapeImageInputRef.current?.click()}
+                    className="w-full py-2 rounded-xl bg-white border border-[#e8dfd1] hover:border-[#e07a5f] text-[11px] font-semibold cursor-pointer"
+                  >
+                    {selectedElement.style?.imageFill ? 'Replace shape photo' : 'Fill shape with photo'}
+                  </button>
+                )}
+                {selectedElement.style?.imageFill && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveShapeImage}
+                    className="w-full py-1.5 text-[10px] text-[#8c7b6f] hover:text-[#e07a5f] cursor-pointer"
+                  >
+                    Remove photo fill
+                  </button>
+                )}
               </div>
             )}
           </aside>
@@ -1866,6 +2003,17 @@ export function ScrapbookEditor({
         <DrawingCanvas
           onSave={handleAddDrawing}
           onCancel={() => setIsDrawingOpen(false)}
+        />
+      )}
+
+      {stickerCropSource && (
+        <FreeformStickerCropper
+          imageSrc={stickerCropSource}
+          onCancel={() => {
+            setStickerCropSource(null);
+            setStickerCropLabel('');
+          }}
+          onSave={handleSaveCroppedSticker}
         />
       )}
 

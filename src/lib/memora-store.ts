@@ -45,7 +45,7 @@ export const PLAN_CONFIG: Record<'free' | 'plus' | 'premium', SubscriptionPlanIn
   plus: {
     id: 'plus',
     name: 'Memora Plus',
-    priceINR: 199,
+    priceINR: 149,
     priceUSD: 2.99,
     albumLimit: 9999,
     pagesPerAlbum: 10,
@@ -63,7 +63,7 @@ export const PLAN_CONFIG: Record<'free' | 'plus' | 'premium', SubscriptionPlanIn
   premium: {
     id: 'premium',
     name: 'Memora Premium',
-    priceINR: 499,
+    priceINR: 249,
     priceUSD: 6.99,
     albumLimit: 9999,
     pagesPerAlbum: 20,
@@ -194,6 +194,12 @@ export interface ElementStyle {
   opacity?: number;
   frame?: 'none' | 'polaroid' | 'filmstrip' | 'tape-top' | 'tape-corners' | 'rounded';
   shapeType?: 'rect' | 'circle' | 'star' | 'heart' | 'line';
+  imageFill?: string;
+  imageFit?: 'contain' | 'cover';
+  imagePositionX?: number;
+  imagePositionY?: number;
+  imageZoom?: number;
+  imageShape?: 'none' | 'circle' | 'star' | 'heart';
   strokeWidth?: number;
   shadow?: boolean;
 }

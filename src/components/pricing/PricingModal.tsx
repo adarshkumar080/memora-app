@@ -15,6 +15,32 @@ import {
   Zap,
   Lock,
 } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+
+type RazorpayResult = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+
+type RazorpayOptions = {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill: { name: string; email: string };
+  theme: { color: string };
+  handler: (result: RazorpayResult) => void;
+  modal: { ondismiss: () => void };
+};
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => { open: () => void };
+  }
+}
 
 interface PricingModalProps {
   isOpen: boolean;
@@ -33,15 +59,15 @@ export function PricingModal({
   const [selectedPlan, setSelectedPlan] = useState<'plus' | 'premium'>(highlightPlan);
   const [coupon, setCoupon] = useState(user.isStudentVerified ? 'STUDENT50' : '');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card' | 'netbanking'>('upi');
-  const [razorpayKey, setRazorpayKey] = useState('rzp_test_memora_demo');
   const [isProcessing, setIsProcessing] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [confirmedPrice, setConfirmedPrice] = useState<number | null>(null);
 
   if (!isOpen) return null;
 
   const currentPlan = user.plan;
-  const isStudent = user.isStudentVerified || coupon.trim().toUpperCase() === 'STUDENT50';
+  const isStudent = user.isStudentVerified && coupon.trim().toUpperCase() === 'STUDENT50';
 
   const calculateFinalPrice = (plan: 'plus' | 'premium') => {
     const base = PLAN_CONFIG[plan].priceINR;
@@ -52,34 +78,119 @@ export function PricingModal({
     setSelectedPlan(plan);
     setIsCheckingOut(true);
     setSuccessMessage(null);
+    setCheckoutError(null);
+    setConfirmedPrice(null);
   };
 
-  const handleSimulatePayment = () => {
+  const getSessionToken = async () => {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (!data.session?.access_token) {
+      throw new Error('Sign in with a verified email account before purchasing a plan.');
+    }
+    return data.session.access_token;
+  };
+
+  const loadRazorpay = async () => {
+    if (window.Razorpay) return;
+    await new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Could not load Razorpay checkout. Please try again.'));
+      document.body.appendChild(script);
+    });
+  };
+
+  const handlePayment = async () => {
     setIsProcessing(true);
-
-    setTimeout(() => {
-      const order = MemoraStore.createRazorpayOrder(selectedPlan, coupon);
-      const fakePaymentId = `pay_rzp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-
-      const result = MemoraStore.confirmRazorpayPayment({
-        orderId: order.orderId,
-        paymentId: fakePaymentId,
-        plan: selectedPlan,
-        amountINR: order.amountINR,
-        couponCode: isStudent ? 'STUDENT50' : undefined,
+    setCheckoutError(null);
+    setSuccessMessage(null);
+    try {
+      const accessToken = await getSessionToken();
+      const orderResponse = await fetch('/api/billing/orders', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ plan: selectedPlan, couponCode: coupon.trim() }),
       });
-
-      setIsProcessing(false);
-      if (result.success) {
-        setSuccessMessage(result.message);
-        onPlanChanged?.();
-        setTimeout(() => {
-          setIsCheckingOut(false);
-          setSuccessMessage(null);
-          onClose();
-        }, 1800);
+      const orderData = (await orderResponse.json()) as {
+        error?: string;
+        keyId?: string;
+        orderId?: string;
+        amount?: number;
+        finalPrice?: number;
+      };
+      if (!orderResponse.ok || !orderData.keyId || !orderData.orderId || !orderData.amount) {
+        throw new Error(orderData.error || 'Could not create a secure payment order.');
       }
-    }, 1000);
+
+      setConfirmedPrice(orderData.finalPrice ?? Math.round(orderData.amount / 100));
+      await loadRazorpay();
+      if (!window.Razorpay) throw new Error('Razorpay checkout did not initialize.');
+
+      const checkout = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: 'INR',
+        name: 'MEMORA',
+        description: `${PLAN_CONFIG[selectedPlan].name} — 30 days`,
+        order_id: orderData.orderId,
+        prefill: { name: user.displayName, email: user.email },
+        theme: { color: '#e07a5f' },
+        modal: { ondismiss: () => setIsProcessing(false) },
+        handler: async (result) => {
+          try {
+            const verifyResponse = await fetch('/api/billing/verify', {
+              method: 'POST',
+              headers: {
+                authorization: `Bearer ${accessToken}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({
+                orderId: result.razorpay_order_id,
+                paymentId: result.razorpay_payment_id,
+                signature: result.razorpay_signature,
+              }),
+            });
+            const verification = (await verifyResponse.json()) as {
+              error?: string;
+              plan?: 'plus' | 'premium';
+              expiresAt?: string;
+            };
+            if (!verifyResponse.ok || !verification.plan) {
+              throw new Error(verification.error || 'Payment verification did not complete.');
+            }
+            MemoraStore.setUser({
+              ...MemoraStore.getUser(),
+              plan: verification.plan,
+              ...(verification.expiresAt ? { planExpiresAt: verification.expiresAt } : {}),
+            });
+            setSuccessMessage('Payment verified. Your subscription is active.');
+            onPlanChanged?.();
+            window.setTimeout(() => {
+              setIsCheckingOut(false);
+              setSuccessMessage(null);
+              onClose();
+            }, 1800);
+          } catch (verificationError) {
+            setCheckoutError(
+              verificationError instanceof Error
+                ? verificationError.message
+                : 'Payment verification failed. Contact support if money was deducted.'
+            );
+          } finally {
+            setIsProcessing(false);
+          }
+        },
+      });
+      checkout.open();
+    } catch (paymentError) {
+      setCheckoutError(paymentError instanceof Error ? paymentError.message : 'Payment could not be started.');
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -112,10 +223,15 @@ export function PricingModal({
                 <div className="flex items-center gap-2">
                   <GraduationCap className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
-                    <strong>Student Offer:</strong> Get 50% flat discount on all plans with code <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono font-bold">STUDENT50</code>
+                    <strong>Student Offer:</strong> Approved student accounts can use code <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono font-bold">STUDENT50</code> for 50% off.
                   </span>
                 </div>
-                {!isStudent && (
+                {!user.isStudentVerified && (
+                  <span className="text-[11px] text-amber-800 shrink-0">
+                    Available after verification
+                  </span>
+                )}
+                {user.isStudentVerified && !isStudent && (
                   <button
                     onClick={() => setCoupon('STUDENT50')}
                     className="text-[11px] font-bold text-amber-800 underline hover:text-amber-950 shrink-0"
@@ -188,7 +304,7 @@ export function PricingModal({
                         ₹{calculateFinalPrice('plus')}
                       </span>
                       {isStudent && (
-                        <span className="text-xs text-stone-400 line-through">₹199</span>
+                        <span className="text-xs text-stone-400 line-through">₹{PLAN_CONFIG.plus.priceINR}</span>
                       )}
                       <span className="text-xs text-[#8c7b6f]"> / 30 days</span>
                     </div>
@@ -235,7 +351,7 @@ export function PricingModal({
                         ₹{calculateFinalPrice('premium')}
                       </span>
                       {isStudent && (
-                        <span className="text-xs text-stone-400 line-through">₹499</span>
+                        <span className="text-xs text-stone-400 line-through">₹{PLAN_CONFIG.premium.priceINR}</span>
                       )}
                       <span className="text-xs text-[#8c7b6f]"> / 30 days</span>
                     </div>
@@ -277,7 +393,7 @@ export function PricingModal({
                 Complete Your Subscription
               </h3>
               <p className="text-xs text-[#8c7b6f] mt-0.5">
-                Secured by Razorpay. Test mode enabled for sandbox payments.
+                Secure payment through Razorpay. Your plan activates after server verification.
               </p>
             </div>
 
@@ -299,70 +415,66 @@ export function PricingModal({
                   <span>-₹{Math.round(PLAN_CONFIG[selectedPlan].priceINR * 0.5)}</span>
                 </div>
               )}
+              {coupon.trim() && !isStudent && (
+                <p className="text-[11px] text-[#8c7b6f]">
+                  Referral reward will be validated and applied by the server.
+                </p>
+              )}
               <div className="pt-2 border-t border-[#e8dfd1] flex justify-between items-center text-sm font-bold text-[#2b2118]">
                 <span>Total Amount:</span>
-                <span className="text-[#e07a5f]">₹{calculateFinalPrice(selectedPlan)}</span>
+                <span className="text-[#e07a5f]">₹{confirmedPrice ?? calculateFinalPrice(selectedPlan)}</span>
               </div>
             </div>
 
-            {/* Razorpay Key / Credentials Info */}
+            <div className="space-y-1">
+              <label htmlFor="discount-code" className="block text-xs font-semibold text-[#5a483c]">
+                Referral discount code (optional)
+              </label>
+              <input
+                id="discount-code"
+                value={coupon}
+                onChange={(event) => {
+                  setCoupon(event.target.value.toUpperCase());
+                  setConfirmedPrice(null);
+                }}
+                placeholder="Enter your one-time referral code"
+                className="w-full rounded-xl bg-white border border-[#e8dfd1] px-3 py-2.5 text-xs text-[#2b2118] focus:outline-none focus:ring-2 focus:ring-[#e07a5f]"
+              />
+            </div>
+
+            {/* Razorpay configuration status */}
             <div className="p-3.5 rounded-2xl bg-[#ebdccc]/50 border border-[#e8dfd1] text-[11px] text-[#6e5d50] space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-[#2b2118]">
                 <ShieldCheck className="w-4 h-4 text-[#2a9d8f]" />
-                <span>Razorpay Gateway Integration</span>
+                <span>Razorpay secure checkout</span>
               </div>
               <p>
-                Test Key ID:{' '}
-                <input
-                  type="text"
-                  value={razorpayKey}
-                  onChange={(e) => setRazorpayKey(e.target.value)}
-                  className="mt-1 w-full font-mono text-[10px] px-2 py-1 rounded-lg bg-white border border-[#e8dfd1] text-[#2b2118]"
-                />
+                Payment credentials are securely configured by the site owner; they are never entered or stored here.
               </p>
-            </div>
-
-            {/* Payment Method Selector */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-[#5a483c]">Choose Payment Method</label>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'upi', label: 'UPI / GPay' },
-                  { id: 'card', label: 'Debit / Card' },
-                  { id: 'netbanking', label: 'Net Banking' },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setPaymentMethod(m.id as any)}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
-                      paymentMethod === m.id
-                        ? 'border-[#2b2118] bg-[#2b2118] text-white shadow-sm'
-                        : 'border-[#e8dfd1] bg-white text-[#5a483c] hover:bg-stone-50'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Pay Button */}
             <div>
               <button
                 disabled={isProcessing}
-                onClick={handleSimulatePayment}
+                onClick={() => void handlePayment()}
                 className="w-full py-3.5 rounded-2xl bg-[#e07a5f] hover:bg-[#cf6a4f] text-white font-bold text-xs transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {isProcessing ? (
-                  <span>Contacting Razorpay Gateway...</span>
+                  <span>Preparing secure checkout...</span>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>Pay ₹{calculateFinalPrice(selectedPlan)} via Razorpay</span>
+                    <span>Pay ₹{confirmedPrice ?? calculateFinalPrice(selectedPlan)} via Razorpay</span>
                   </>
                 )}
               </button>
 
+              {checkoutError && (
+                <div className="mt-3 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs text-center">
+                  {checkoutError}
+                </div>
+              )}
               {successMessage && (
                 <div className="mt-3 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center animate-fade-in">
                   {successMessage}

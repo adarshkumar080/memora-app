@@ -1,6 +1,7 @@
 import React from 'react';
 import { MemoraStore, PLAN_CONFIG } from '@/lib/memora-store';
 import { X, CreditCard, Shield, Clock, Calendar, Check, ArrowUpRight, Receipt } from 'lucide-react';
+import { ReferralPanel } from '@/components/dashboard/ReferralPanel';
 
 interface BillingModalProps {
   isOpen: boolean;
@@ -123,6 +124,8 @@ export function BillingModal({ isOpen, onClose, onOpenPricing }: BillingModalPro
               </div>
             </div>
           </div>
+
+          <ReferralPanel />
 
           {/* Payment Receipts */}
           <div>

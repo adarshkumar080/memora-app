@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { composeAlbumThemeServer, composeSinglePageServer } from "./lib/studio-brain.server";
+import { handleCommerceRequest } from "./lib/commerce-api.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -74,6 +75,15 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (
+        url.pathname.startsWith("/api/referrals/") ||
+        url.pathname.startsWith("/api/billing/") ||
+        url.pathname.startsWith("/api/promo/") ||
+        url.pathname.startsWith("/api/admin/promo-codes") ||
+        url.pathname === "/api/razorpay/webhook"
+      ) {
+        return await handleCommerceRequest(request, env);
+      }
       if (url.pathname === "/api/studio/compose" && request.method === "POST") {
         return await handleStudioCompose(request);
       }

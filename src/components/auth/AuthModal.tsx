@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
 import { MemoraStore, UserProfile } from '@/lib/memora-store';
 import { X, Mail, Lock, User, Sparkles, LogIn, ArrowRight } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'login' | 'signup' | 'profile';
   onSuccess?: () => void;
+}
+
+function isSupabaseUserId(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 }
 
 export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }: AuthModalProps) {
@@ -16,73 +22,165 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [referralCode] = useState(() =>
+    typeof window === 'undefined'
+      ? ''
+      : new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() ?? ''
+  );
 
   if (!isOpen) return null;
 
   const currentUser = MemoraStore.getUser();
 
-  const handleAuth = (e: React.FormEvent) => {
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setMessage('');
+    setIsAuthenticating(true);
 
-    if (mode === 'forgot') {
-      if (!email.trim()) {
-        setError('Please enter your email address');
+    try {
+      if (mode === 'forgot') {
+        if (!email.trim()) {
+          setError('Please enter your email address');
+          return;
+        }
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/dashboard`,
+        });
+        if (resetError) throw resetError;
+        setMessage('Password reset link sent! Check your inbox.');
+        setTimeout(() => setMode('login'), 2500);
         return;
       }
-      setMessage('Password reset link sent! Check your inbox.');
-      setTimeout(() => setMode('login'), 2500);
-      return;
-    }
 
-    if (mode === 'signup') {
-      if (!displayName.trim()) {
-        setError('Please enter your name');
-        return;
-      }
       if (!email.trim() || !password) {
-        setError('Please enter an email and password (minimum 6 characters)');
+        setError('Please enter an email and password');
         return;
       }
 
-      const newUser: UserProfile = {
-        id: `usr_${Date.now()}`,
-        email: email.trim(),
-        displayName: displayName.trim(),
-        role: 'user',
-        plan: 'free',
-        avatarUrl: `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(displayName)}`,
-      };
+      if (mode === 'signup') {
+        if (!displayName.trim()) {
+          setError('Please enter your name');
+          return;
+        }
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/dashboard`,
+            data: {
+              display_name: displayName.trim(),
+              ...(referralCode ? { referral_code: referralCode } : {}),
+            },
+          },
+        });
+        if (signUpError) throw signUpError;
+        if (!data.session || !data.user) {
+          setMessage('Account created. Verify your email, then sign in to activate your referral.');
+          return;
+        }
+        await saveAuthenticatedProfile(data.user.id, data.user.email ?? email.trim(), data.user.user_metadata);
+        onSuccess?.();
+        onClose();
+        return;
+      }
 
-      MemoraStore.setUser(newUser);
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) throw signInError;
+      if (!data.user) throw new Error('Supabase did not return an authenticated user.');
+      await saveAuthenticatedProfile(data.user.id, data.user.email ?? email.trim(), data.user.user_metadata);
       onSuccess?.();
       onClose();
-      return;
-    }
-
-    if (mode === 'login') {
-      if (!email.trim() || !password) {
-        setError('Please enter your email and password');
-        return;
-      }
-
-      const user: UserProfile = {
-        id: currentUser.id || `usr_${Date.now()}`,
-        email: email.trim(),
-        displayName: displayName.trim() || email.split('@')[0] || 'Friend',
-        role: 'user',
-        plan: currentUser.plan || 'free',
-        avatarUrl: currentUser.avatarUrl || `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(email)}`,
-      };
-
-      MemoraStore.setUser(user);
-      onSuccess?.();
-      onClose();
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Authentication failed. Please try again.');
+    } finally {
+      setIsAuthenticating(false);
     }
   };
 
-  const handleDemoLogin = (role: 'alex' | 'maya' | 'rahul') => {
+  const saveAuthenticatedProfile = async (
+    userId: string,
+    userEmail: string,
+    metadata: Record<string, unknown>,
+  ) => {
+    const [roleResult, planResult, studentResult] = await Promise.all([
+      supabase.from('user_roles').select('role').eq('user_id', userId),
+      supabase.rpc('get_my_plan'),
+      supabase
+        .from('student_verifications')
+        .select('status')
+        .eq('user_id', userId)
+        .eq('status', 'approved')
+        .maybeSingle(),
+    ]);
+
+    if (roleResult.error) console.error('Unable to load account role:', roleResult.error);
+    if (planResult.error) console.error('Unable to load subscription plan:', planResult.error);
+    if (studentResult.error) console.error('Unable to load student verification:', studentResult.error);
+
+    const planPayload =
+      planResult.data && typeof planResult.data === 'object'
+        ? (planResult.data as Record<string, unknown>)
+        : {};
+    const plan =
+      planPayload['plan'] === 'plus' || planPayload['plan'] === 'premium'
+        ? planPayload['plan']
+        : 'free';
+    const user: UserProfile = {
+      id: userId,
+      email: userEmail,
+      displayName:
+        typeof metadata['display_name'] === 'string'
+          ? metadata['display_name']
+          : userEmail.split('@')[0] || 'Friend',
+      role: roleResult.data?.some((role) => role.role === 'admin') ? 'admin' : 'user',
+      plan,
+      ...(typeof planPayload['expires_at'] === 'string'
+        ? { planExpiresAt: planPayload['expires_at'] }
+        : {}),
+      ...(typeof metadata['avatar_url'] === 'string'
+        ? { avatarUrl: metadata['avatar_url'] }
+        : {}),
+      isStudentVerified: studentResult.data?.status === 'approved',
+    };
+    MemoraStore.setUser(user);
+
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error('Authenticated session is unavailable.');
+      const referralResponse = await fetch('/api/referrals/me', {
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      const referralData = (await referralResponse.json()) as {
+        error?: string;
+        plan?: UserProfile['plan'];
+        planExpiresAt?: string | null;
+      };
+      if (!referralResponse.ok || !referralData.plan) {
+        throw new Error(referralData.error || 'Unable to confirm referral status.');
+      }
+      const currentUser = MemoraStore.getUser();
+      const { planExpiresAt: _previousExpiry, ...profile } = currentUser;
+      MemoraStore.setUser({
+        ...profile,
+        plan: referralData.plan,
+        ...(referralData.planExpiresAt ? { planExpiresAt: referralData.planExpiresAt } : {}),
+      });
+    } catch (referralError) {
+      console.error('Referral attribution could not be completed:', referralError);
+      toast.error(
+        'Signed in, but referral status could not be confirmed. It will retry when you open Billing.'
+      );
+    }
+  };
+
+  const handleDemoLogin = async (role: 'alex' | 'maya' | 'rahul') => {
     const demos: Record<string, UserProfile> = {
       alex: {
         id: 'usr_me_01',
@@ -110,6 +208,13 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
       },
     };
 
+    if (isSupabaseUserId(currentUser.id)) {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        setError(signOutError.message);
+        return;
+      }
+    }
     MemoraStore.setUser(demos[role]!);
     onSuccess?.();
     onClose();
@@ -181,14 +286,27 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
               <button
                 type="button"
                 onClick={() => {
-                  MemoraStore.setUser({
-                    id: `usr_${Date.now()}`,
-                    email: '',
-                    displayName: 'Guest',
-                    role: 'user',
-                    plan: 'free',
-                  });
-                  setMode('login');
+                  const finishSignOut = () => {
+                    MemoraStore.setUser({
+                      id: `usr_${Date.now()}`,
+                      email: '',
+                      displayName: 'Guest',
+                      role: 'user',
+                      plan: 'free',
+                    });
+                    setMode('login');
+                  };
+                  if (isSupabaseUserId(currentUser.id)) {
+                    void supabase.auth.signOut().then(({ error: signOutError }) => {
+                      if (signOutError) {
+                        setError(signOutError.message);
+                        return;
+                      }
+                      finishSignOut();
+                    });
+                  } else {
+                    finishSignOut();
+                  }
                 }}
                 className="flex-1 py-2.5 rounded-xl border border-[#e8dfd1] bg-white text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
               >
@@ -220,6 +338,11 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
                   />
                 </div>
               </div>
+            )}
+            {mode === 'signup' && referralCode && (
+              <p className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
+                Referral code <strong>{referralCode}</strong> will be applied after email verification.
+              </p>
             )}
 
             <div>
@@ -267,9 +390,18 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
 
             <button
               type="submit"
+              disabled={isAuthenticating}
               className="w-full py-3 rounded-xl bg-[#2b2118] hover:bg-black text-white text-xs font-bold tracking-wide transition-all shadow-md mt-2 flex items-center justify-center gap-2"
             >
-              <span>{mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Send Reset Link'}</span>
+              <span>
+                {isAuthenticating
+                  ? 'Please wait...'
+                  : mode === 'login'
+                    ? 'Sign In'
+                    : mode === 'signup'
+                      ? 'Create Account'
+                      : 'Send Reset Link'}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
 

@@ -69,7 +69,7 @@ export function StudentVerifyModal({ isOpen, onClose, onVerified }: StudentVerif
               Verification Request Received!
             </h3>
             <p className="text-xs text-[#6e5d50] max-w-sm mx-auto leading-relaxed">
-              Your student ID for <strong>{collegeName}</strong> has been uploaded to the private verification queue. You can also use code <code className="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-mono font-bold">STUDENT50</code> at checkout right away!
+              Your request for <strong>{collegeName}</strong> was saved in this browser's demo queue. It does not activate a discount; student discounts require server-side verification.
             </p>
             <div className="pt-4">
               <button
@@ -146,7 +146,7 @@ export function StudentVerifyModal({ isOpen, onClose, onVerified }: StudentVerif
               <div className="rounded-2xl bg-[#ebdccc]/40 p-3.5 border border-[#e8dfd1] text-[11px] text-[#6e5d50] flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#2a9d8f] shrink-0" />
                 <span>
-                  Private storage guaranteed: your student documents are stored securely in your private vault and never shared.
+                  Demo mode: this image stays in this browser and is not uploaded to secure cloud storage. Avoid uploading a real student ID.
                 </span>
               </div>
             </div>
