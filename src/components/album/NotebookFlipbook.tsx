@@ -180,7 +180,11 @@ export function NotebookFlipbook({ album, onEditPage }: NotebookFlipbookProps) {
   const renderShape = (el: PageElement) => <ShapeArtwork element={el} />;
 
   const renderSticker = (el: PageElement) => {
-    if (el.content.startsWith('http') || el.content.startsWith('data:image')) {
+    if (
+      el.content.startsWith('http') ||
+      el.content.startsWith('data:image') ||
+      el.content.startsWith('/api/media/')
+    ) {
       return (
         <div className="w-full h-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)]">
           <CroppedImage src={el.content} alt="Custom sticker" element={el} />

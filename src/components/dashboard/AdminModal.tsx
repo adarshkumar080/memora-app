@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { X, Ticket } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getMongoSession } from "@/lib/mongo-client";
 
 interface AdminModalProps {
   isOpen: boolean;
@@ -32,13 +32,12 @@ export function AdminModal({ isOpen, onClose }: AdminModalProps) {
     let active = true;
     const loadPromoCodes = async () => {
       try {
-        const { data, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError) throw sessionError;
-        if (!data.session?.access_token) {
+        const { session } = await getMongoSession();
+        if (!session?.access_token) {
           throw new Error("Sign in with the administrator account to manage codes.");
         }
         const response = await fetch("/api/admin/promo-codes", {
-          headers: { authorization: `Bearer ${data.session.access_token}` },
+          headers: { authorization: `Bearer ${session.access_token}` },
         });
         const result = (await response.json()) as { error?: string; codes?: PromoCode[] };
         if (!response.ok) throw new Error(result.error || "Unable to load subscription codes.");
@@ -67,16 +66,15 @@ export function AdminModal({ isOpen, onClose }: AdminModalProps) {
     setPromoError("");
     setIsSavingPromo(true);
     try {
-      const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!data.session?.access_token) {
+      const { session } = await getMongoSession();
+      if (!session?.access_token) {
         throw new Error("Sign in with the administrator account to create a code.");
       }
       const expiry = promoExpiry ? new Date(`${promoExpiry}T23:59:59`).toISOString() : null;
       const response = await fetch("/api/admin/promo-codes", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${data.session.access_token}`,
+          authorization: `Bearer ${session.access_token}`,
           "content-type": "application/json",
         },
         body: JSON.stringify({
@@ -91,7 +89,7 @@ export function AdminModal({ isOpen, onClose }: AdminModalProps) {
       if (!response.ok) throw new Error(result.error || "Unable to create subscription code.");
       setPromoValue("");
       const refreshResponse = await fetch("/api/admin/promo-codes", {
-        headers: { authorization: `Bearer ${data.session.access_token}` },
+        headers: { authorization: `Bearer ${session.access_token}` },
       });
       const refreshed = (await refreshResponse.json()) as { error?: string; codes?: PromoCode[] };
       if (!refreshResponse.ok)
@@ -110,15 +108,14 @@ export function AdminModal({ isOpen, onClose }: AdminModalProps) {
     setPromoError("");
     setUpdatingPromoCode(promo.code);
     try {
-      const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!data.session?.access_token) {
+      const { session } = await getMongoSession();
+      if (!session?.access_token) {
         throw new Error("Sign in with the administrator account to update codes.");
       }
       const response = await fetch("/api/admin/promo-codes", {
         method: "PATCH",
         headers: {
-          authorization: `Bearer ${data.session.access_token}`,
+          authorization: `Bearer ${session.access_token}`,
           "content-type": "application/json",
         },
         body: JSON.stringify({ code: promo.code, active: !promo.active }),

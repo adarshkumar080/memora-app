@@ -6,8 +6,12 @@ import { NotebookFlipbook } from '@/components/album/NotebookFlipbook';
 import { ShieldAlert, ArrowLeft, KeyRound, Sparkles } from 'lucide-react';
 import { JoinAlbumModal } from '@/components/dashboard/JoinAlbumModal';
 import { AuthModal } from '@/components/auth/AuthModal';
-import { supabase } from '@/integrations/supabase/client';
-import type { Session } from '@supabase/supabase-js';
+import {
+  getMongoSession,
+  onMongoAuthStateChange,
+  type MongoAuthSession,
+} from '@/lib/mongo-client';
+import { startAlbumCloudSync, stopAlbumCloudSync } from '@/lib/album-cloud-sync';
 
 export const Route = createFileRoute('/album/$albumId')({
   component: AlbumViewRoute,
@@ -36,67 +40,47 @@ function AlbumViewRoute() {
     let active = true;
     let unsubscribeAuth = () => {};
 
-    const applySession = (session: Session | null) => {
+    const applySession = (session: MongoAuthSession | null) => {
       if (!active) return;
       if (!session) {
+        stopAlbumCloudSync();
         MemoraStore.clearUser();
         setAuthState('signed-out');
         setIsAuthOpen(true);
         return;
       }
 
-      const currentUser = MemoraStore.getUser();
-      if (currentUser.id !== session.user.id) {
-        const metadata = session.user.user_metadata;
-        const displayName = metadata['display_name'];
-        MemoraStore.setUser({
-          id: session.user.id,
-          email: session.user.email ?? '',
-          displayName:
-            typeof displayName === 'string'
-              ? displayName
-              : session.user.email?.split('@')[0] || 'Friend',
-          ...(typeof metadata['phone_number'] === 'string'
-            ? { phoneNumber: metadata['phone_number'] }
-            : {}),
-          ...(typeof metadata['bio'] === 'string' ? { bio: metadata['bio'] } : {}),
-          ...(typeof metadata['avatar_url'] === 'string'
-            ? { avatarUrl: metadata['avatar_url'] }
-            : {}),
-          role: 'user',
-          plan: 'free',
-        });
-      }
+      MemoraStore.setUser(session.user);
+      void startAlbumCloudSync(session.user.id);
+      setAlbum(MemoraStore.getAlbumById(albumId));
       setAuthError('');
       setAuthState('signed-in');
     };
 
     try {
-      const { data } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
-      unsubscribeAuth = () => data.subscription.unsubscribe();
-      void supabase.auth
-        .getSession()
-        .then(({ data: sessionData, error }) => {
-          if (error) throw error;
-          applySession(sessionData.session);
+      const subscription = onMongoAuthStateChange((_event, session) => applySession(session));
+      unsubscribeAuth = () => subscription.unsubscribe();
+      void getMongoSession()
+        .then(({ session }) => {
+          applySession(session);
         })
         .catch((error: unknown) => {
-          console.error('Unable to verify the Supabase session:', error);
+          console.error('Unable to verify the MongoDB session:', error);
           if (!active) return;
           MemoraStore.clearUser();
           setAuthError(
             error instanceof Error
               ? error.message
-              : 'Unable to reach the account service. Check the Supabase deployment settings.',
+              : 'Unable to reach the database service. Check MONGODB_URI deployment settings.',
           );
           setAuthState('unavailable');
         });
     } catch (error) {
-      console.error('Unable to initialize Supabase authentication:', error);
+      console.error('Unable to initialize MongoDB authentication:', error);
       setAuthError(
         error instanceof Error
           ? error.message
-          : 'Unable to reach the account service. Check the Supabase deployment settings.',
+          : 'Unable to reach the database service. Check MONGODB_URI deployment settings.',
       );
       setAuthState('unavailable');
     }

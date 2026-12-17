@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MemoraStore, Album } from '@/lib/memora-store';
+import { joinCloudAlbumByCode } from '@/lib/album-cloud-sync';
 import { X, KeyRound, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 interface JoinAlbumModalProps {
@@ -15,7 +16,7 @@ export function JoinAlbumModal({ isOpen, onClose, onJoined }: JoinAlbumModalProp
 
   if (!isOpen) return null;
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -25,9 +26,11 @@ export function JoinAlbumModal({ isOpen, onClose, onJoined }: JoinAlbumModalProp
     }
 
     setLoading(true);
-    setTimeout(() => {
-      const res = MemoraStore.joinAlbumByCode(code);
-      setLoading(false);
+    try {
+      const cloudAlbum = await joinCloudAlbumByCode(code);
+      const res = cloudAlbum
+        ? { success: true, album: cloudAlbum }
+        : MemoraStore.joinAlbumByCode(code);
 
       if (res.success && res.album) {
         onJoined(res.album);
@@ -35,7 +38,11 @@ export function JoinAlbumModal({ isOpen, onClose, onJoined }: JoinAlbumModalProp
       } else {
         setError(res.message || 'Unable to join album with this code.');
       }
-    }, 400);
+    } catch (joinError) {
+      setError(joinError instanceof Error ? joinError.message : 'Unable to join album with this code.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

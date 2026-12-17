@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { MemoraStore, UserProfile } from '@/lib/memora-store';
 import { X, Mail, Lock, User, Sparkles, LogIn, ArrowRight } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import {
+  getMongoSession,
+  resetPasswordWithMongo,
+  signInWithMongo,
+  signOutWithMongo,
+  signUpWithMongo,
+  updateProfileWithMongo,
+  uploadMediaFileToMongo,
+} from '@/lib/mongo-client';
+import { startAlbumCloudSync, stopAlbumCloudSync } from '@/lib/album-cloud-sync';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'login' | 'signup' | 'profile';
   onSuccess?: () => void;
-}
-
-function isSupabaseUserId(id: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 }
 
 export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }: AuthModalProps) {
@@ -70,44 +75,28 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
 
     setIsSavingProfile(true);
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      const authUser = sessionData.session?.user;
-      if (!authUser || authUser.id !== currentUser.id) {
+      const { session } = await getMongoSession();
+      if (!session || session.user.id !== currentUser.id) {
         throw new Error('Sign in again before updating your profile.');
       }
 
       let avatarUrl = currentUser.avatarUrl;
       if (avatarFile) {
-        const { data: uploaded, error: uploadError } = await supabase.storage
-          .from('profile-photos')
-          .upload(`${authUser.id}/avatar`, avatarFile, {
-            upsert: true,
-            contentType: avatarFile.type,
-            cacheControl: '3600',
-          });
-        if (uploadError) throw uploadError;
-        avatarUrl = `${supabase.storage.from('profile-photos').getPublicUrl(uploaded.path).data.publicUrl}?v=${Date.now()}`;
+        avatarUrl = await uploadMediaFileToMongo(avatarFile, session.user.id);
       }
 
-      const { error: updateError } = await supabase.auth.updateUser({
-        data: {
-          display_name: profileName.trim(),
-          phone_number: profilePhone.trim(),
-          bio: profileBio.trim(),
-          ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
-        },
-      });
-      if (updateError) throw updateError;
-
-      MemoraStore.setUser({
-        ...currentUser,
+      const updatedUser = await updateProfileWithMongo({
         displayName: profileName.trim(),
         phoneNumber: profilePhone.trim(),
         bio: profileBio.trim(),
         ...(avatarUrl ? { avatarUrl } : {}),
       });
-      setAvatarPreview(avatarUrl ?? '');
+
+      MemoraStore.setUser({
+        ...currentUser,
+        ...updatedUser,
+      });
+      setAvatarPreview(updatedUser.avatarUrl ?? '');
       setAvatarFile(null);
       setMessage('Profile updated successfully.');
     } catch (profileError) {
@@ -152,11 +141,8 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
           setError('Please enter your email address');
           return;
         }
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/dashboard`,
-        });
-        if (resetError) throw resetError;
-        setMessage('Password reset link sent! Check your inbox.');
+        const recoveryMsg = await resetPasswordWithMongo(email.trim());
+        setMessage(recoveryMsg || 'Password reset link sent! Check your inbox.');
         setTimeout(() => setMode('login'), 2500);
         return;
       }
@@ -171,35 +157,23 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
           setError('Please enter your name');
           return;
         }
-        const { data, error: signUpError } = await supabase.auth.signUp({
+        const session = await signUpWithMongo({
           email: email.trim(),
           password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/dashboard`,
-            data: {
-              display_name: displayName.trim(),
-              ...(referralCode ? { referral_code: referralCode } : {}),
-            },
-          },
+          displayName: displayName.trim(),
+          ...(referralCode ? { referralCode } : {}),
         });
-        if (signUpError) throw signUpError;
-        if (!data.session || !data.user) {
-          setMessage('Account created. Verify your email, then sign in to activate your referral.');
-          return;
-        }
-        await saveAuthenticatedProfile(data.user.id, data.user.email ?? email.trim(), data.user.user_metadata);
+        await saveAuthenticatedProfile(session.user, session.access_token);
         onSuccess?.();
         onClose();
         return;
       }
 
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+      const session = await signInWithMongo({
         email: email.trim(),
         password,
       });
-      if (signInError) throw signInError;
-      if (!data.user) throw new Error('Supabase did not return an authenticated user.');
-      await saveAuthenticatedProfile(data.user.id, data.user.email ?? email.trim(), data.user.user_metadata);
+      await saveAuthenticatedProfile(session.user, session.access_token);
       onSuccess?.();
       onClose();
     } catch (authError) {
@@ -210,61 +184,13 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
   };
 
   const saveAuthenticatedProfile = async (
-    userId: string,
-    userEmail: string,
-    metadata: Record<string, unknown>,
+    userProfile: UserProfile,
+    accessToken: string,
   ) => {
-    const [roleResult, planResult, studentResult] = await Promise.all([
-      supabase.from('user_roles').select('role').eq('user_id', userId),
-      supabase.rpc('get_my_plan'),
-      supabase
-        .from('student_verifications')
-        .select('status')
-        .eq('user_id', userId)
-        .eq('status', 'approved')
-        .maybeSingle(),
-    ]);
-
-    if (roleResult.error) console.error('Unable to load account role:', roleResult.error);
-    if (planResult.error) console.error('Unable to load subscription plan:', planResult.error);
-    if (studentResult.error) console.error('Unable to load student verification:', studentResult.error);
-
-    const planPayload =
-      planResult.data && typeof planResult.data === 'object'
-        ? (planResult.data as Record<string, unknown>)
-        : {};
-    const plan =
-      planPayload['plan'] === 'plus' || planPayload['plan'] === 'premium'
-        ? planPayload['plan']
-        : 'free';
-    const user: UserProfile = {
-      id: userId,
-      email: userEmail,
-      displayName:
-        typeof metadata['display_name'] === 'string'
-          ? metadata['display_name']
-          : userEmail.split('@')[0] || 'Friend',
-      ...(typeof metadata['phone_number'] === 'string'
-        ? { phoneNumber: metadata['phone_number'] }
-        : {}),
-      ...(typeof metadata['bio'] === 'string' ? { bio: metadata['bio'] } : {}),
-      role: roleResult.data?.some((role) => role.role === 'admin') ? 'admin' : 'user',
-      plan,
-      ...(typeof planPayload['expires_at'] === 'string'
-        ? { planExpiresAt: planPayload['expires_at'] }
-        : {}),
-      ...(typeof metadata['avatar_url'] === 'string'
-        ? { avatarUrl: metadata['avatar_url'] }
-        : {}),
-      isStudentVerified: studentResult.data?.status === 'approved',
-    };
-    MemoraStore.setUser(user);
+    MemoraStore.setUser(userProfile);
+    void startAlbumCloudSync(userProfile.id);
 
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      const accessToken = sessionData.session?.access_token;
-      if (!accessToken) throw new Error('Authenticated session is unavailable.');
       const referralResponse = await fetch('/api/referrals/me', {
         headers: { authorization: `Bearer ${accessToken}` },
       });
@@ -276,8 +202,8 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
       if (!referralResponse.ok || !referralData.plan) {
         throw new Error(referralData.error || 'Unable to confirm referral status.');
       }
-      const currentUser = MemoraStore.getUser();
-      const { planExpiresAt: _previousExpiry, ...profile } = currentUser;
+      const latestUser = MemoraStore.getUser();
+      const { planExpiresAt: _previousExpiry, ...profile } = latestUser;
       MemoraStore.setUser({
         ...profile,
         plan: referralData.plan,
@@ -424,20 +350,15 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', onSuccess }:
                 type="button"
                 onClick={() => {
                   const finishSignOut = () => {
+                    stopAlbumCloudSync();
                     MemoraStore.clearUser();
                     setMode('login');
                   };
-                  if (isSupabaseUserId(currentUser.id)) {
-                    void supabase.auth.signOut().then(({ error: signOutError }) => {
-                      if (signOutError) {
-                        setError(signOutError.message);
-                        return;
-                      }
-                      finishSignOut();
-                    });
-                  } else {
-                  finishSignOut();
-                  }
+                  void signOutWithMongo().then(finishSignOut, (signOutError: unknown) => {
+                    setError(
+                      signOutError instanceof Error ? signOutError.message : 'Sign out failed.',
+                    );
+                  });
                 }}
                 className="flex-1 py-2.5 rounded-xl border border-[#e8dfd1] bg-white text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
               >

@@ -14,7 +14,7 @@ import {
   Zap,
   Lock,
 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { getMongoSession } from '@/lib/mongo-client';
 
 type RazorpayResult = {
   razorpay_order_id: string;
@@ -79,12 +79,11 @@ export function PricingModal({
   };
 
   const getSessionToken = async () => {
-    const { data, error } = await supabase.auth.getSession();
-    if (error) throw error;
-    if (!data.session?.access_token) {
+    const { session } = await getMongoSession();
+    if (!session?.access_token) {
       throw new Error('Sign in with a verified email account before purchasing a plan.');
     }
-    return data.session.access_token;
+    return session.access_token;
   };
 
   const loadRazorpay = async () => {

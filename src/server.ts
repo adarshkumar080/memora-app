@@ -4,6 +4,8 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { composeAlbumThemeServer, composeSinglePageServer } from "./lib/studio-brain.server";
 import { handleCommerceRequest } from "./lib/commerce-api.server";
+import { handleAuthRequest } from "./lib/mongo-auth.server";
+import { handleDbApiRequest, handleMediaApiRequest } from "./lib/memora-db-api.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -75,6 +77,15 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (url.pathname.startsWith("/api/auth/")) {
+        return await handleAuthRequest(request, env);
+      }
+      if (url.pathname.startsWith("/api/media")) {
+        return await handleMediaApiRequest(request, env);
+      }
+      if (url.pathname.startsWith("/api/db/")) {
+        return await handleDbApiRequest(request, env);
+      }
       if (
         url.pathname.startsWith("/api/referrals/") ||
         url.pathname.startsWith("/api/billing/") ||

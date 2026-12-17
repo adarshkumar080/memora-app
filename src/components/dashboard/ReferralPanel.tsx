@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Copy, Gift, MessageCircle, Share2, Users } from "lucide-react";
 import { MemoraStore } from "@/lib/memora-store";
-import { supabase } from "@/integrations/supabase/client";
+import { getMongoSession } from "@/lib/mongo-client";
 
 type ReferralReward = {
   id: string;
@@ -46,13 +46,12 @@ export function ReferralPanel() {
     let active = true;
     const loadReferralSummary = async () => {
       try {
-        const { data, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError) throw sessionError;
-        if (!data.session?.access_token) {
+        const { session } = await getMongoSession();
+        if (!session?.access_token) {
           throw new Error("Sign in with a verified email account to view referral rewards.");
         }
         const response = await fetch("/api/referrals/me", {
-          headers: { authorization: `Bearer ${data.session.access_token}` },
+          headers: { authorization: `Bearer ${session.access_token}` },
         });
         const result = (await response.json()) as ReferralSummary & { error?: string };
         if (!response.ok) throw new Error(result.error || "Unable to load referral details.");
@@ -142,9 +141,8 @@ export function ReferralPanel() {
     setPromoSuccess("");
     setIsRedeeming(true);
     try {
-      const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      const accessToken = data.session?.access_token;
+      const { session } = await getMongoSession();
+      const accessToken = session?.access_token;
       if (!accessToken) throw new Error("Sign in with a verified email account to redeem a code.");
       const response = await fetch("/api/promo/redeem", {
         method: "POST",

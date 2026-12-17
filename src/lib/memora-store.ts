@@ -282,7 +282,7 @@ const GUEST_USER: UserProfile = {
   plan: 'free',
 };
 
-function isSupabaseUserId(value: unknown): value is string {
+function isValidAccountId(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
@@ -293,7 +293,7 @@ function isStoredUser(value: unknown): value is UserProfile {
   if (typeof value !== 'object' || value === null) return false;
   const user = value as Record<string, unknown>;
   return (
-    isSupabaseUserId(user['id']) &&
+    isValidAccountId(user['id']) &&
     typeof user['email'] === 'string' &&
     typeof user['displayName'] === 'string' &&
     (user['phoneNumber'] === undefined || typeof user['phoneNumber'] === 'string') &&
@@ -308,7 +308,7 @@ function isStoredAlbum(value: unknown): value is Album {
   const album = value as Record<string, unknown>;
   return (
     typeof album['id'] === 'string' &&
-    isSupabaseUserId(album['ownerId']) &&
+    isValidAccountId(album['ownerId']) &&
     typeof album['title'] === 'string' &&
     Array.isArray(album['members']) &&
     Array.isArray(album['pages'])
@@ -365,7 +365,7 @@ export class MemoraStore {
           (payment): payment is PaymentRecord =>
             typeof payment === 'object' &&
             payment !== null &&
-            isSupabaseUserId((payment as Record<string, unknown>)['userId']),
+            isValidAccountId((payment as Record<string, unknown>)['userId']),
         );
         if (this.payments.length !== parsedPayments.length) {
           localStorage.setItem(PAYMENTS_STORAGE_KEY, JSON.stringify(this.payments));
@@ -381,7 +381,7 @@ export class MemoraStore {
           (student): student is StudentVerification =>
             typeof student === 'object' &&
             student !== null &&
-            isSupabaseUserId((student as Record<string, unknown>)['userId']),
+            isValidAccountId((student as Record<string, unknown>)['userId']),
         );
         if (this.studentRequests.length !== parsedStudents.length) {
           localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(this.studentRequests));
@@ -445,7 +445,7 @@ export class MemoraStore {
     if (typeof window === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.albums));
-      if (isSupabaseUserId(this.user.id)) {
+      if (isValidAccountId(this.user.id)) {
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.user));
       } else {
         localStorage.removeItem(USER_STORAGE_KEY);
@@ -465,8 +465,8 @@ export class MemoraStore {
   }
 
   static setUser(user: UserProfile) {
-    if (!isSupabaseUserId(user.id)) {
-      throw new Error('A valid Supabase account is required.');
+    if (!isValidAccountId(user.id)) {
+      throw new Error('A valid signed-in account is required.');
     }
 
     if (this.user.id !== user.id) {
@@ -480,7 +480,9 @@ export class MemoraStore {
       );
       this.payments = this.payments.filter((payment) => payment.userId === user.id);
       this.studentRequests = this.studentRequests.filter((student) => student.userId === user.id);
-      this.customStickers = [];
+      if (this.user.id !== 'guest') {
+        this.customStickers = [];
+      }
     }
     this.user = user;
     this.save();
@@ -520,8 +522,8 @@ export class MemoraStore {
   }): Album {
     const inviteCode = 'MEM-' + Math.random().toString(36).substring(2, 7).toUpperCase();
     const user = this.getUser();
-    if (!isSupabaseUserId(user.id)) {
-      throw new Error('Sign in with a Supabase account before creating an album.');
+    if (!isValidAccountId(user.id)) {
+      throw new Error('Sign in with your account before creating an album.');
     }
 
     const members: AlbumMember[] = [
@@ -661,7 +663,7 @@ export class MemoraStore {
 
   static joinAlbumByCode(code: string): { success: boolean; album?: Album; message?: string } {
     const user = this.getUser();
-    if (!isSupabaseUserId(user.id)) {
+    if (!isValidAccountId(user.id)) {
       return { success: false, message: 'Sign in before joining a private album.' };
     }
 
@@ -986,6 +988,95 @@ export class MemoraStore {
   static removeCustomSticker(id: string) {
     this.customStickers = this.customStickers.filter((s) => s.id !== id);
     this.save();
+  }
+
+  static applyRemoteAlbum(album: Album) {
+    if (!this.initialized) {
+      this.initialize();
+    }
+    const existingIdx = this.albums.findIndex((item) => item.id === album.id);
+    if (existingIdx >= 0) {
+      this.albums[existingIdx] = structuredClone(album);
+    } else {
+      this.albums.unshift(structuredClone(album));
+    }
+    this.save();
+  }
+
+  static removeRemoteAlbum(albumId: string) {
+    if (!this.initialized) {
+      this.initialize();
+    }
+    const beforeLen = this.albums.length;
+    this.albums = this.albums.filter((item) => item.id !== albumId);
+    if (this.albums.length !== beforeLen) {
+      this.save();
+    }
+  }
+
+  static applyRemoteCustomStickers(stickers: CustomSticker[]) {
+    if (!this.initialized) {
+      this.initialize();
+    }
+    this.customStickers = stickers.map((item) => ({ ...item }));
+    this.save();
+  }
+
+  static applyRemoteChatMessages(albumId: string, messages: ChatMessage[]) {
+    if (!this.initialized) {
+      this.initialize();
+    }
+    this.messages[albumId] = messages.map((msg) => ({ ...msg }));
+    this.save();
+  }
+
+  static applyMediaReplacements(replacements: Map<string, string>): boolean {
+    if (replacements.size === 0) return false;
+    if (!this.initialized) {
+      this.initialize();
+    }
+
+    let changed = false;
+
+    for (const album of this.albums) {
+      if (album.coverImage && replacements.has(album.coverImage)) {
+        album.coverImage = replacements.get(album.coverImage);
+        changed = true;
+      }
+      for (const page of album.pages) {
+        for (const el of page.elements) {
+          if (typeof el.content === 'string' && replacements.has(el.content)) {
+            el.content = replacements.get(el.content)!;
+            changed = true;
+          }
+          if (el.style?.imageFill && replacements.has(el.style.imageFill)) {
+            el.style.imageFill = replacements.get(el.style.imageFill);
+            changed = true;
+          }
+        }
+      }
+      const albumMsgs = this.messages[album.id];
+      if (albumMsgs) {
+        for (const msg of albumMsgs) {
+          if (msg.photoUrl && replacements.has(msg.photoUrl)) {
+            msg.photoUrl = replacements.get(msg.photoUrl);
+            changed = true;
+          }
+        }
+      }
+    }
+
+    for (const sticker of this.customStickers) {
+      if (typeof sticker.content === 'string' && replacements.has(sticker.content)) {
+        sticker.content = replacements.get(sticker.content)!;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.save();
+    }
+    return changed;
   }
 
   // -------------------------------------------------------------

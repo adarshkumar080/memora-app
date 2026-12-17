@@ -3,14 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { MemoraStore } from "@/lib/memora-store";
 
-const supabaseAuth = vi.hoisted(() => ({
-  getSession: vi.fn(),
-  updateUser: vi.fn(),
+const mongoClientMocks = vi.hoisted(() => ({
+  getMongoSession: vi.fn(),
+  updateProfileWithMongo: vi.fn(),
+  resetPasswordWithMongo: vi.fn(),
+  signInWithMongo: vi.fn(),
+  signOutWithMongo: vi.fn(),
+  signUpWithMongo: vi.fn(),
+  uploadMediaFileToMongo: vi.fn(),
 }));
 
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: supabaseAuth },
-}));
+vi.mock("@/lib/mongo-client", () => mongoClientMocks);
 
 const userId = "11111111-1111-4111-8111-111111111111";
 
@@ -23,11 +26,27 @@ beforeEach(() => {
     role: "user",
     plan: "free",
   });
-  supabaseAuth.getSession.mockResolvedValue({
-    data: { session: { user: { id: userId } } },
-    error: null,
+  mongoClientMocks.getMongoSession.mockResolvedValue({
+    session: {
+      access_token: "test-token",
+      user: {
+        id: userId,
+        email: "friend@example.com",
+        displayName: "Friend",
+        role: "user",
+        plan: "free",
+      },
+    },
   });
-  supabaseAuth.updateUser.mockResolvedValue({ error: null });
+  mongoClientMocks.updateProfileWithMongo.mockResolvedValue({
+    id: userId,
+    email: "friend@example.com",
+    displayName: "A. Friend",
+    phoneNumber: "+1 555 123 4567",
+    bio: "Collecting little memories.",
+    role: "user",
+    plan: "free",
+  });
 });
 
 afterEach(() => {
@@ -37,7 +56,7 @@ afterEach(() => {
 });
 
 describe("Profile settings", () => {
-  it("saves the display name, phone number, and bio to Supabase metadata", async () => {
+  it("saves the display name, phone number, and bio to MongoDB profile", async () => {
     render(<AuthModal isOpen onClose={() => {}} initialMode="profile" />);
 
     fireEvent.change(screen.getByLabelText("Display name"), {
@@ -52,12 +71,10 @@ describe("Profile settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     await waitFor(() => {
-      expect(supabaseAuth.updateUser).toHaveBeenCalledWith({
-        data: {
-          display_name: "A. Friend",
-          phone_number: "+1 555 123 4567",
-          bio: "Collecting little memories.",
-        },
+      expect(mongoClientMocks.updateProfileWithMongo).toHaveBeenCalledWith({
+        displayName: "A. Friend",
+        phoneNumber: "+1 555 123 4567",
+        bio: "Collecting little memories.",
       });
     });
     expect(MemoraStore.getUser()).toMatchObject({

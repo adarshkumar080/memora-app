@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { MemoraStore } from "@/lib/memora-store";
 import { KeyRound, ArrowRight, ShieldCheck, ArrowLeft } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getMongoSession } from "@/lib/mongo-client";
+import { joinCloudAlbumByCode } from "@/lib/album-cloud-sync";
 
 export const Route = createFileRoute("/join")({
   component: JoinRoutePage,
@@ -29,39 +30,18 @@ function JoinRoutePage() {
 
     setLoading(true);
     try {
-      const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!data.session) {
+      const { session } = await getMongoSession();
+      if (!session) {
         setError("Sign in before joining a scrapbook. Go to the dashboard to sign in.");
         return;
       }
 
-      const authUser = data.session.user;
-      const currentUser = MemoraStore.getUser();
-      if (currentUser.id !== authUser.id) {
-        const displayName = authUser.user_metadata["display_name"];
-        MemoraStore.setUser({
-          id: authUser.id,
-          email: authUser.email ?? "",
-          displayName:
-            typeof displayName === "string"
-              ? displayName
-              : authUser.email?.split("@")[0] || "Friend",
-          ...(typeof authUser.user_metadata["phone_number"] === "string"
-            ? { phoneNumber: authUser.user_metadata["phone_number"] }
-            : {}),
-          ...(typeof authUser.user_metadata["bio"] === "string"
-            ? { bio: authUser.user_metadata["bio"] }
-            : {}),
-          ...(typeof authUser.user_metadata["avatar_url"] === "string"
-            ? { avatarUrl: authUser.user_metadata["avatar_url"] }
-            : {}),
-          role: "user",
-          plan: "free",
-        });
-      }
+      MemoraStore.setUser(session.user);
+      const cloudAlbum = await joinCloudAlbumByCode(code);
+      const res = cloudAlbum
+        ? { success: true, album: cloudAlbum }
+        : MemoraStore.joinAlbumByCode(code);
 
-      const res = MemoraStore.joinAlbumByCode(code);
       if (res.success && res.album) {
         navigate({ to: "/album/$albumId", params: { albumId: res.album.id } });
       } else {

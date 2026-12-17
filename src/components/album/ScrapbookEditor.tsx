@@ -142,7 +142,8 @@ export function ScrapbookEditor({
     selectedElement?.kind === 'photo' ||
     (selectedElement?.kind === 'sticker' &&
       (selectedElement.content.startsWith('http') ||
-        selectedElement.content.startsWith('data:image'))) ||
+        selectedElement.content.startsWith('data:image') ||
+        selectedElement.content.startsWith('/api/media/'))) ||
     (selectedElement?.kind === 'shape' && Boolean(selectedElement.style?.imageFill));
   const getNextZIndex = () =>
     (currentPage?.elements.reduce((highest, element) => Math.max(highest, element.z), 0) || 0) + 1;
@@ -1429,7 +1430,11 @@ export function ScrapbookEditor({
 
                   {/* STICKER ELEMENT */}
                   {el.kind === 'sticker' && (() => {
-                    if (el.content.startsWith('http') || el.content.startsWith('data:image')) {
+                    if (
+                      el.content.startsWith('http') ||
+                      el.content.startsWith('data:image') ||
+                      el.content.startsWith('/api/media/')
+                    ) {
                       return (
                         <div className="w-full h-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.28)] pointer-events-none">
                           <CroppedImage src={el.content} alt="Custom sticker" element={el} />
