@@ -613,6 +613,10 @@ export function startAlbumCloudSync(userId?: string): Promise<void> {
     startPromise = initialize(targetUserId).catch((error: unknown) => {
       console.error('Live album sync is unavailable', error);
       setSyncStatus('error');
+      // Reset so the next startAlbumCloudSync call retries initialization
+      // instead of staying wedged with databaseReady = false forever.
+      startPromise = undefined;
+      startUserId = null;
     });
   }
   return startPromise;
@@ -621,7 +625,11 @@ export function startAlbumCloudSync(userId?: string): Promise<void> {
 export async function joinCloudAlbumByCode(inviteCode: string): Promise<Album | undefined> {
   const userId = MemoraStore.getUser().id;
   await startAlbumCloudSync(userId);
-  if (!activeUserId || !databaseReady) return undefined;
+  // Attempt the cloud join whenever a session exists. Gating on
+  // `databaseReady` here meant a single transient sync failure made every
+  // later join silently fall back to the local store with a misleading
+  // "invalid invite code" error, so people could not connect at all.
+  if (!getStoredAccessToken()) return undefined;
 
   const album = await joinByCode(inviteCode);
   applyCloudDocument(album);
