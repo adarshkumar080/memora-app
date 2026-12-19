@@ -54,7 +54,7 @@ vi.mock('mongodb', () => {
   return { MongoClient: FakeMongoClient, Binary: class FakeBinary {} };
 });
 
-import { getMongoDb } from '@/lib/mongodb.server';
+import { getMongoDb, getMongoUri } from '@/lib/mongodb.server';
 
 function indexesFor(collection: string): CreateIndexCall[] {
   return createIndexCalls.filter((call) => call.collection === collection);
@@ -151,5 +151,32 @@ describe('MongoDB index provisioning', () => {
     failingCollections.add('referral_codes');
 
     await expect(getMongoDb()).resolves.toBeDefined();
+  });
+});
+
+describe('MongoDB URI resolution', () => {
+  beforeEach(() => {
+    delete process.env['MONGODB_URI'];
+    delete process.env['MEMORA_APP_MONGODB_URI'];
+  });
+
+  it('prefers the canonical MONGODB_URI name', () => {
+    expect(getMongoUri({ MONGODB_URI: 'mongodb://canonical/memora' })).toBe(
+      'mongodb://canonical/memora'
+    );
+    process.env['MONGODB_URI'] = 'mongodb://process/memora';
+    expect(getMongoUri()).toBe('mongodb://process/memora');
+  });
+
+  it('falls back to the integration-provided MEMORA_APP_MONGODB_URI name', () => {
+    process.env['MEMORA_APP_MONGODB_URI'] = 'mongodb://integration/memora';
+    expect(getMongoUri()).toBe('mongodb://integration/memora');
+    expect(getMongoUri({ MEMORA_APP_MONGODB_URI: 'mongodb://integration-env/memora' })).toBe(
+      'mongodb://integration-env/memora'
+    );
+  });
+
+  it('throws a clear error when no MongoDB URI is configured under either name', () => {
+    expect(() => getMongoUri()).toThrow(/Missing MONGODB_URI/);
   });
 });
