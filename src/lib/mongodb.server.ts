@@ -22,10 +22,13 @@ function readEnvValue(env: unknown, key: string): string | undefined {
 }
 
 export function getMongoUri(env?: unknown): string {
-  const uri = readEnvValue(env, 'MONGODB_URI');
+  // MEMORA_APP_MONGODB_URI is the name the MongoDB integration injects on
+  // Vercel; accept it when the canonical MONGODB_URI is absent so the
+  // deployed app can reach the database.
+  const uri = readEnvValue(env, 'MONGODB_URI') ?? readEnvValue(env, 'MEMORA_APP_MONGODB_URI');
   if (!uri) {
     throw new Error(
-      'Missing MONGODB_URI environment variable. Set MONGODB_URI in .env or deployment settings.'
+      'Missing MONGODB_URI environment variable. Set MONGODB_URI (or MEMORA_APP_MONGODB_URI) in .env or deployment settings.'
     );
   }
   return uri;
