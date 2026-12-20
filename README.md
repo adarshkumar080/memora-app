@@ -35,9 +35,17 @@ secrets with `VITE_` — that would expose them to browsers):
 
 ## Deployment
 
-The project deploys to Vercel from `main` (see the project settings). The app keeps its
-own account system, so end users sign up inside MEMORA — no hosting-platform accounts
-needed for them.
+The project deploys from `main`:
+
+- **Vercel** (current production): auto-deploys on push. The MongoDB Atlas integration
+  provides `MEMORA_APP_MONGODB_URI`, which the app accepts as a fallback for `MONGODB_URI`.
+- **Netlify**: supported via `netlify.toml` (build `npm run build`, publish `dist`,
+  Node 22). Add the site from the Netlify dashboard, import this repository, and set
+  the environment variables below in Site configuration → Environment variables
+  **before** the first deploy.
+
+The app keeps its own account system, so end users sign up inside MEMORA — no
+hosting-platform accounts needed for them.
 
 ## Security notes
 
