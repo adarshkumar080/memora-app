@@ -289,6 +289,18 @@ function isValidAccountId(value: unknown): value is string {
   );
 }
 
+// Invite codes gate access to private albums, so they must come from a CSPRNG
+// (never Math.random) and always be full length. The alphabet drops look-alike
+// characters (0/O, 1/I) and has exactly 32 symbols, so byte % 32 is unbiased.
+const INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateInviteCode(): string {
+  const bytes = new Uint8Array(5);
+  crypto.getRandomValues(bytes);
+  const body = Array.from(bytes, (value) => INVITE_CODE_ALPHABET[value % 32]).join('');
+  return `MEM-${body}`;
+}
+
 function isStoredUser(value: unknown): value is UserProfile {
   if (typeof value !== 'object' || value === null) return false;
   const user = value as Record<string, unknown>;
@@ -520,7 +532,7 @@ export class MemoraStore {
     defaultPaper?: Page['background'];
     customTheme?: CustomThemeStyle;
   }): Album {
-    const inviteCode = 'MEM-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+    const inviteCode = generateInviteCode();
     const user = this.getUser();
     if (!isValidAccountId(user.id)) {
       throw new Error('Sign in with your account before creating an album.');
