@@ -1,0 +1,16 @@
+# Netlify build configuration for MEMORA (TanStack Start + Nitro).
+#
+# Nitro auto-detects the Netlify build environment and emits:
+#   dist/                                -> static assets (the publish directory)
+#   .netlify/functions-internal/server/  -> the SSR + API function, path "/*"
+#
+# Without `publish = "dist"`, Netlify deploys the repository root and the site
+# appears broken ("Page not found") even when the build succeeds.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # vite 7 / rolldown require Node 20.19+ or 22.12+; pin the modern runtime.
+  NODE_VERSION = "22"
