@@ -3,6 +3,7 @@ import { Binary } from 'mongodb';
 import { applyAlbumOperations, type AlbumSyncOperation } from '@/lib/album-sync-operations';
 import { authenticateMongoRequest } from '@/lib/mongo-auth.server';
 import { getMongoDb } from '@/lib/mongodb.server';
+import { isRateLimited } from '@/lib/rate-limit.server';
 import type { Album, ChatMessage, CustomSticker } from '@/lib/memora-store';
 
 const MAX_MEDIA_BYTES = 10 * 1024 * 1024; // 10MB max decoded size per uploaded photo/sticker/avatar
@@ -49,7 +50,11 @@ function jsonResponse(payload: unknown, status = 200): Response {
 }
 
 function parseDataUrl(dataUrl: string): { mimeType: string; buffer: Buffer } | null {
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/.exec(dataUrl.trim());
+  // Raster formats only: SVGs can carry scripts and would execute in the app's
+  // origin when opened directly, so they are rejected outright.
+  const match = /^data:(image\/(?:png|jpe?g|webp|gif|avif));base64,([\s\S]+)$/i.exec(
+    dataUrl.trim()
+  );
   const rawMime = match?.[1];
   const rawBase64 = match?.[2];
   if (!rawMime || !rawBase64) return null;
@@ -172,10 +177,9 @@ export async function handleMediaApiRequest(request: Request, env?: unknown): Pr
     return jsonResponse({ error: 'Media route not found.' }, 404);
   } catch (error) {
     console.error('[MongoDB Media API]', error);
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : 'Media storage request failed.' },
-      500
-    );
+    // Never echo internal error details (driver messages can leak topology,
+    // collection, or index names) back to the client.
+    return jsonResponse({ error: 'Media storage request failed. Please try again.' }, 500);
   }
 }
 
@@ -282,6 +286,10 @@ export async function handleDbApiRequest(request: Request, env?: unknown): Promi
 
     // Join album by invite code
     if (path === '/api/db/albums/join' && request.method === 'POST') {
+      // Invite codes gate private albums, so also throttle guessing attempts.
+      if (isRateLimited(request)) {
+        return jsonResponse({ error: 'Too many attempts. Please wait a minute and try again.' }, 429);
+      }
       const body = (await request.json()) as {
         inviteCode?: string;
         member?: { displayName?: string; email?: string; avatarUrl?: string };
@@ -469,9 +477,7 @@ export async function handleDbApiRequest(request: Request, env?: unknown): Promi
     return jsonResponse({ error: 'Database route not found.' }, 404);
   } catch (error) {
     console.error('[MongoDB DB API]', error);
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : 'Database request failed.' },
-      500
-    );
+    // Never echo internal error details back to the client.
+    return jsonResponse({ error: 'Database request failed. Please try again.' }, 500);
   }
 }

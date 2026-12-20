@@ -73,41 +73,54 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+function withSecurityHeaders(response: Response): Response {
+  const secured = new Response(response.body, response);
+  secured.headers.set("X-Content-Type-Options", "nosniff");
+  secured.headers.set("X-Frame-Options", "SAMEORIGIN");
+  secured.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  secured.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  return secured;
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
-    try {
-      const url = new URL(request.url);
-      if (url.pathname.startsWith("/api/auth/")) {
-        return await handleAuthRequest(request, env);
-      }
-      if (url.pathname.startsWith("/api/media")) {
-        return await handleMediaApiRequest(request, env);
-      }
-      if (url.pathname.startsWith("/api/db/")) {
-        return await handleDbApiRequest(request, env);
-      }
-      if (
-        url.pathname.startsWith("/api/referrals/") ||
-        url.pathname.startsWith("/api/billing/") ||
-        url.pathname.startsWith("/api/promo/") ||
-        url.pathname.startsWith("/api/admin/promo-codes") ||
-        url.pathname === "/api/razorpay/webhook"
-      ) {
-        return await handleCommerceRequest(request, env);
-      }
-      if (url.pathname === "/api/studio/compose" && request.method === "POST") {
-        return await handleStudioCompose(request);
-      }
-
-      const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
-    } catch (error) {
-      console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
-    }
+    return withSecurityHeaders(await handleRequest(request, env, ctx));
   },
 };
+
+async function handleRequest(request: Request, env: unknown, ctx: unknown): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/auth/")) {
+      return await handleAuthRequest(request, env);
+    }
+    if (url.pathname.startsWith("/api/media")) {
+      return await handleMediaApiRequest(request, env);
+    }
+    if (url.pathname.startsWith("/api/db/")) {
+      return await handleDbApiRequest(request, env);
+    }
+    if (
+      url.pathname.startsWith("/api/referrals/") ||
+      url.pathname.startsWith("/api/billing/") ||
+      url.pathname.startsWith("/api/promo/") ||
+      url.pathname.startsWith("/api/admin/promo-codes") ||
+      url.pathname === "/api/razorpay/webhook"
+    ) {
+      return await handleCommerceRequest(request, env);
+    }
+    if (url.pathname === "/api/studio/compose" && request.method === "POST") {
+      return await handleStudioCompose(request);
+    }
+
+    const handler = await getServerEntry();
+    const response = await handler.fetch(request, env, ctx);
+    return await normalizeCatastrophicSsrResponse(response);
+  } catch (error) {
+    console.error(error);
+    return new Response(renderErrorPage(), {
+      status: 500,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+}

@@ -1,48 +1,53 @@
-# Welcome to your Lovable project
+# MEMORA — a private collaborative digital scrapbook
 
-This project was built with [Lovable](https://lovable.dev).
+A private digital scrapbook where you and the people you love can create, edit, and keep
+memories together like a real physical notebook. Albums are invite-only (secret codes or
+direct links), with live editing, chat, drawings, stickers, and a realistic page flipbook.
 
-## Build with Lovable
+## Stack
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **TanStack Start** (SSR + API routes) · React · Tailwind CSS
+- **MongoDB** (accounts, sessions, albums, photos, stickers, chat, billing records)
+- **Razorpay** (optional — Plus/Premium subscriptions)
+- **Gemini** (optional — AI Studio theme/page generation)
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
 npm i
 npm run dev
 ```
 
-## Billing, referrals, and subscription codes
+## Environment variables
 
-The client uses Supabase Auth. Billing, referral rewards, and promo-code redemption are verified by the server; never put the Supabase service-role key or Razorpay secret in a `VITE_` variable.
+Set these in `.env` locally and in your deployment's server environment (never prefix
+secrets with `VITE_` — that would expose them to browsers):
 
-1. Apply `drizzle/migrations/0000_memora_core_and_billing.sql`, `drizzle/migrations/0001_referrals_promos.sql`, and `drizzle/migrations/0002_lifetime_promo_codes.sql` to the Supabase project.
-2. Set the variables from `.env.example` locally and in the deployment platform's server environment. `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are build-time client settings; all other values are server-only. Add them to the production, preview, and development environments as appropriate.
-3. Use your Razorpay account's test key pair for testing, then switch to its live key pair for production. Configure a Razorpay webhook at `/api/razorpay/webhook` for the `payment.captured` event and save its signing secret as `RAZORPAY_WEBHOOK_SECRET`.
-4. After creating and verifying the owner account, grant it the admin role from the Supabase SQL editor:
+| Variable | Required for | Notes |
+| --- | --- | --- |
+| `MONGODB_URI` | Everything | MongoDB Atlas connection string. On Vercel the MongoDB integration provides it as `MEMORA_APP_MONGODB_URI`, which the app also accepts. |
+| `RAZORPAY_KEY_ID` | Paid plans | From the Razorpay dashboard → Settings → API Keys. |
+| `RAZORPAY_KEY_SECRET` | Paid plans | Server-only. |
+| `RAZORPAY_WEBHOOK_SECRET` | Paid plans | Signing secret of a Razorpay webhook pointing at `/api/razorpay/webhook` for the `payment.captured` event. |
+| `GEMINI_API_KEY` | AI Studio | From Google AI Studio. |
 
-   ```sql
-   insert into public.user_roles (user_id, role)
-   values ('YOUR_SUPABASE_AUTH_USER_UUID', 'admin')
-   on conflict (user_id, role) do nothing;
-   ```
+## Deployment
 
-   The Admin Console then allows that account to create and deactivate free subscription codes. The UUID is available in Supabase Authentication → Users. The latest migration seeds `FOR-U<3` as an unlimited, no-expiry Premium code. Deactivating that code also removes the lifetime Premium entitlement from accounts that redeemed it.
+The project deploys to Vercel from `main` (see the project settings). The app keeps its
+own account system, so end users sign up inside MEMORA — no hosting-platform accounts
+needed for them.
 
-Razorpay settles successful payments to the merchant account associated with the configured Razorpay keys. Hosting on Vercel does not itself receive or hold payment funds.
+## Security notes
 
-## Built with
+- Passwords are hashed with scrypt (random per-user salt); sessions are random tokens
+  stored only as SHA-256 hashes.
+- All secrets live in server-side environment variables; none are bundled into the client.
+- Photo uploads accept raster image formats only (no SVG), and responses carry
+  `X-Content-Type-Options: nosniff` and related hardening headers.
+- Auth and album-join endpoints are rate limited per IP.
+- Payment webhooks are verified with Razorpay's HMAC signature before anything is applied.
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+Razorpay settles successful payments to the merchant account associated with the
+configured Razorpay keys. Hosting on Vercel does not itself receive or hold payment funds.

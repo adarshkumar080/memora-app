@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Db } from 'mongodb';
 import { getMongoDb } from '@/lib/mongodb.server';
+import { isRateLimited } from '@/lib/rate-limit.server';
 import type { UserProfile } from '@/lib/memora-store';
 
 export interface StoredUserRecord {
@@ -366,6 +367,12 @@ async function createSessionForUser(db: Db, userId: string): Promise<string> {
 export async function handleAuthRequest(request: Request, env?: unknown): Promise<Response> {
   try {
     const url = new URL(request.url);
+
+    // Throttle credential-sensitive POSTs (sign-up, sign-in, password reset).
+    if (request.method === 'POST' && isRateLimited(request)) {
+      return jsonResponse({ error: 'Too many attempts. Please wait a minute and try again.' }, 429);
+    }
+
     const db = await getMongoDb(env);
     await seedDefaultPromoCodeIfNeeded(db);
 
@@ -542,9 +549,7 @@ export async function handleAuthRequest(request: Request, env?: unknown): Promis
     return jsonResponse({ error: 'Auth route not found.' }, 404);
   } catch (error) {
     console.error('[MongoDB Auth API]', error);
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : 'Authentication request failed.' },
-      500
-    );
+    // Never echo internal error details back to the client.
+    return jsonResponse({ error: 'Authentication request failed. Please try again.' }, 500);
   }
 }

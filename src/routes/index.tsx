@@ -319,7 +319,7 @@ function Index() {
                   </span>
                 </div>
                 <h3 className="font-serif font-bold text-base text-[#2b2118] group-hover:text-[#e07a5f] transition-colors">{alb.title}</h3>
-                <p className="text-[11px] text-[#8c7b6f] mt-0.5" dangerouslySetInnerHTML={{ __html: alb.desc }} />
+                <p className="text-[11px] text-[#8c7b6f] mt-0.5">{alb.desc}</p>
               </div>
             ))}
           </div>
