@@ -12,4 +12,12 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    server: {
+      // Dev only: the workspace preview proxies the dev server under a dynamic
+      // hostname (e.g. *.e2b.app); Vite's host check would otherwise reject it.
+      // No effect on production builds.
+      allowedHosts: true,
+    },
+  },
 });
